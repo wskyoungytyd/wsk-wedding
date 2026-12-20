@@ -1,0 +1,35 @@
+:root{--bg:#faf7f5;--card:#fff;--line:#e8e1dc;--text:#2b2522;--muted:#857b75;--accent:#b5838d;--accent-d:#8f5f69;--danger:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0}
+header .who{color:var(--muted);font-size:13px}
+main{max-width:1100px;margin:24px auto;padding:0 16px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.bar input,.bar select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+button{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:var(--accent-d)}
+button.danger{color:var(--danger);border-color:#e8c4c0}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+th{background:#f3ede9;font-weight:600;color:#5c524d}
+tr.row:hover{background:#fbf6f3;cursor:pointer}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eee}
+.s-준비중{background:#fff3d6}.s-확정{background:#dcf2e3}.s-완료{background:#e3e8f5}.s-취소{background:#f5dcdc}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+dialog{border:none;border-radius:14px;padding:0;width:min(720px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.2)}
+dialog form{padding:20px 22px}
+dialog h2{margin:0 0 14px;font-size:17px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.grid .full{grid-column:1/-1}
+.grid input,.grid select,.grid textarea{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--text)}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.actions .left{margin-right:auto}
+.msg{color:var(--danger);font-size:13px;min-height:18px;margin-top:8px}
+.login{max-width:360px;margin:12vh auto;background:var(--card);padding:28px;border-radius:14px;border:1px solid var(--line)}
+.login h1{font-size:20px;margin:0 0 18px;text-align:center}
+.login input{width:100%;padding:10px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.login button{width:100%}
+@media (max-width:640px){.grid{grid-template-columns:1fr}.hide-m{display:none}}
