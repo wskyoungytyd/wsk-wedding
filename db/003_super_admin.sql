@@ -50,3 +50,17 @@ create policy weddings_super_select on public.weddings for select to authenticat
 insert into public.app_accounts (login_id, password, account_type, name)
 values ('superadmin', 'superadmin', 'super_admin', '슈퍼 관리자')
 on conflict (login_id) do nothing;
+
+-- 슈퍼 관리자가 등록한 예식장은 슈퍼 관리자를 owner 로 넣지 않음 (관리자는 따로 지정)
+create or replace function public.add_venue_owner() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.created_by is not null and not exists (
+       select 1 from public.app_accounts where account_id = new.created_by and account_type = 'super_admin') then
+    insert into public.venue_admins (venue_id, account_id, role)
+    values (new.venue_id, new.created_by, 'owner')
+    on conflict do nothing;
+  end if;
+  return new;
+end;
+$$;
