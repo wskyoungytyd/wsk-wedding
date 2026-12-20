@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>웨딩 마스터 관리</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><h1>웨딩 마스터 관리</h1><div><span class="who" id="who"></span> <button id="logout">로그아웃</button></div></header>
+<main>
+  <div class="bar">
+    <input id="q" placeholder="신랑·신부·제목 검색">
+    <select id="fStatus"><option value="">전체 상태</option><option>준비중</option><option>확정</option><option>완료</option><option>취소</option></select>
+    <span style="flex:1"></span>
+    <button class="primary" id="add">+ 예식 등록</button>
+  </div>
+  <table>
+    <thead><tr><th>예식일</th><th>시간</th><th>신랑 · 신부</th><th class="hide-m">예식장 / 홀</th><th class="hide-m">하객</th><th>상태</th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+</main>
+
+<dialog id="dlg"><form id="frm" method="dialog">
+  <h2 id="dlgTitle">예식 등록</h2>
+  <div class="grid">
+    <label class="full">제목 <input name="title" placeholder="예: 홍길동 ♥ 김영희 결혼식"></label>
+    <label>신랑 이름 <input name="groomName"></label>
+    <label>신부 이름 <input name="brideName"></label>
+    <label>신랑 연락처 <input name="groomPhone" inputmode="tel"></label>
+    <label>신부 연락처 <input name="bridePhone" inputmode="tel"></label>
+    <label>예식일 <input name="weddingDate" type="date"></label>
+    <label>예식 시간 <input name="weddingTime" type="time"></label>
+    <label>예식장 <select name="venueId"></select></label>
+    <label>홀 <select name="hallId"></select></label>
+    <label>시간대 <select name="timeSlotId"></select></label>
+    <label>홀 이름 (직접 입력) <input name="hallName" placeholder="홀을 고르지 않았을 때"></label>
+    <label>상태 <select name="status"><option>준비중</option><option>확정</option><option>완료</option><option>취소</option></select></label>
+    <label>예상 하객 수 <input name="expectedGuests" type="number" min="0"></label>
+    <label>예산 (원) <input name="budget" type="number" min="0" step="10000"></label>
+    <label class="full">메모 <textarea name="memo" rows="3"></textarea></label>
+  </div>
+  <div class="msg" id="fmsg"></div>
+  <div class="actions">
+    <button type="button" class="danger left" id="del">삭제</button>
+    <button type="button" id="cancel">닫기</button>
+    <button type="submit" class="primary" id="save">저장</button>
+  </div>
+</form></dialog>
+
+<script>
+const token = sessionStorage.getItem('token');
+if (!token) location.href = '/login';
+const me = JSON.parse(sessionStorage.getItem('account') || '{}');
+document.getElementById('who').textContent = (me.name || '') + ' (' + (me.accountType || '') + ')';
+document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
+
+async function api(method, url, body) {
+  const r = await fetch(url, {method, headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+    body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { sessionStorage.clear(); location.href = '/login'; throw new Error('로그인 필요'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
+  return j;
+}
+
+let rows = [], venues = [], editing = null;
+const $ = id => document.getElementById(id);
+const frm = $('frm'), dlg = $('dlg');
+const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+
+function render() {
+  const q = $('q').value.trim(), st = $('fStatus').value, tb = $('list');
+  tb.replaceChildren();
+  const list = rows.filter(w => (!st || w.status === st) &&
+    (!q || [w.title, w.groomName, w.brideName].join(' ').includes(q)));
+  if (!list.length) {
+    const tr = tb.insertRow(), td = tr.insertCell(); td.colSpan = 6; td.className = 'empty';
+    td.textContent = rows.length ? '조건에 맞는 예식이 없습니다' : '등록된 예식이 없습니다. [+ 예식 등록]을 눌러 시작하세요.';
+    return;
+  }
+  for (const w of list) {
+    const tr = tb.insertRow(); tr.className = 'row';
+    const cells = [w.weddingDate || '-', w.weddingTime || '-',
+      [w.groomName, w.brideName].filter(Boolean).join(' · ') || w.title,
+      [w.venueName, w.hallName].filter(Boolean).join(' / ') || '-',
+      w.expectedGuests ?? '-'];
+    cells.forEach((c, i) => { const td = tr.insertCell(); td.textContent = c; if (i >= 3) td.className = 'hide-m'; });
+    const b = document.createElement('span'); b.className = 'badge s-' + w.status; b.textContent = w.status;
+    tr.insertCell().append(b);
+    tr.addEventListener('click', () => openForm(w));
+  }
+}
+
+async function load() {
+  try { rows = await api('GET', '/api/weddings'); render(); }
+  catch (e) { $('list').innerHTML = ''; const td = $('list').insertRow().insertCell(); td.colSpan = 6; td.className = 'empty'; td.textContent = e.message; }
+}
+
+function fillVenues(sel) {
+  const v = frm.venueId; v.replaceChildren(opt('', '(선택 안 함)'));
+  venues.forEach(x => v.append(opt(x.venueId, x.name))); v.value = sel || '';
+}
+function fillHalls(sel) {
+  const h = frm.hallId, v = venues.find(x => x.venueId === frm.venueId.value);
+  h.replaceChildren(opt('', '(선택 안 함)'));
+  (v?.halls || []).forEach(x => h.append(opt(x.hallId, x.name))); h.value = sel || '';
+}
+const days = ['일','월','화','수','목','금','토'];
+function fillSlots(sel) {
+  const s = frm.timeSlotId, v = venues.find(x => x.venueId === frm.venueId.value);
+  const h = v?.halls.find(x => x.hallId === frm.hallId.value);
+  s.replaceChildren(opt('', '(선택 안 함)'));
+  (h?.slots || []).forEach(x => s.append(opt(x.timeSlotId,
+    (x.weekday == null ? '매일 ' : days[x.weekday] + ' ') + x.start + (x.label ? ' ' + x.label : ''))));
+  s.value = sel || '';
+}
+frm.venueId.addEventListener('change', () => { fillHalls(); fillSlots(); });
+frm.hallId.addEventListener('change', () => fillSlots());
+frm.timeSlotId.addEventListener('change', () => {
+  const v = venues.find(x => x.venueId === frm.venueId.value), h = v?.halls.find(x => x.hallId === frm.hallId.value);
+  const s = h?.slots.find(x => x.timeSlotId === frm.timeSlotId.value);
+  if (s && s.start) frm.weddingTime.value = s.start;
+});
+
+function openForm(w) {
+  editing = w || null;
+  frm.reset(); $('fmsg').textContent = '';
+  $('dlgTitle').textContent = w ? '예식 수정' : '예식 등록';
+  $('del').style.display = w ? '' : 'none';
+  fillVenues(w?.venueId); fillHalls(w?.hallId); fillSlots(w?.timeSlotId);
+  if (w) for (const k of ['title','groomName','brideName','groomPhone','bridePhone','weddingDate','weddingTime','hallName','status','memo','expectedGuests','budget'])
+    frm[k].value = w[k] ?? '';
+  dlg.showModal();
+}
+
+$('add').addEventListener('click', () => openForm());
+$('cancel').addEventListener('click', () => dlg.close());
+$('q').addEventListener('input', render);
+$('fStatus').addEventListener('change', render);
+
+frm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(frm));
+  const num = v => v === '' ? null : Number(v);
+  const body = {...fd, expectedGuests: num(fd.expectedGuests), budget: num(fd.budget)};
+  $('save').disabled = true;
+  try {
+    if (editing) await api('PUT', '/api/weddings/' + editing.weddingId, body);
+    else await api('POST', '/api/weddings', body);
+    dlg.close(); await load();
+  } catch (err) { $('fmsg').textContent = err.message; }
+  finally { $('save').disabled = false; }
+});
+
+$('del').addEventListener('click', async () => {
+  if (!editing) return;
+  if (!confirm('이 예식을 삭제할까요? 장면·멤버 정보도 함께 지워집니다.')) return;
+  try { await api('DELETE', '/api/weddings/' + editing.weddingId); dlg.close(); await load(); }
+  catch (err) { $('fmsg').textContent = err.message; }
+});
+
+(async () => {
+  try { venues = await api('GET', '/api/venues'); } catch (e) { venues = []; }
+  load();
+})();
+</script>
+</body></html>

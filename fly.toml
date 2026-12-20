@@ -1,0 +1,28 @@
+# 웨딩 일정 서비스 — Fly.io 설정
+app = "wsk-wedding"
+primary_region = "sin"            # 싱가포르 (DB "wsk" 와 같은 곳 → DB 왕복이 가장 빠름)
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  APP_ENV = "production"
+  # DATABASE_URL, TOKEN_SECRET, Tigris(AWS_*, BUCKET_NAME) 는 fly secrets 로만 넣습니다
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"     # 접속 없으면 멈춤 (비용 절약)
+  auto_start_machines = true
+  min_machines_running = 0        # 테스트 단계: 0 (첫 접속 1~2초 느림). 운영 때 1 로
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "3s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
