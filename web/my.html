@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우리 예식 · 웨딩 일정</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="top">
+  <div class="top-l"><h1>우리 예식</h1><span class="tag" id="build"></span></div>
+  <div class="top-r"><span class="small" id="who"></span><button id="logout">로그아웃</button></div>
+</header>
+<main>
+  <!-- 아직 예식이 없을 때 -->
+  <div class="panel" id="pick" hidden>
+    <h2 class="p-title">예식장·홀·시간대 선택</h2>
+    <p class="muted small">예식장에서 배정해 주면 로그인할 때 자동으로 나타납니다. 직접 고르셔도 됩니다.</p>
+    <div class="filters">
+      <div class="f"><label>예식장</label><select id="pVenue"></select></div>
+      <div class="f"><label>홀</label><select id="pHall"></select></div>
+      <div class="f"><label>예식일</label><input type="date" id="pDate"></div>
+      <div class="f"><label>시간대</label><select id="pSlot"></select></div>
+      <div class="f btns"><button class="primary" id="pSave">예식 만들기</button></div>
+    </div>
+    <div class="msg" id="pMsg"></div>
+  </div>
+
+  <!-- 예식이 있을 때 -->
+  <div id="mine" hidden>
+    <div class="panel summary" id="summary"></div>
+    <div class="tabs-row"><nav class="tabs"><button class="on">장면별 사진·동영상</button></nav></div>
+    <div class="stats" id="stats"></div>
+    <div class="legend"><span class="muted small">장면마다 사진 또는 동영상을 올려 주세요. 예식장에서 정한 종류만 올릴 수 있습니다.</span></div>
+    <div id="scenes"></div>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script>
+requireLogin(['couple']);
+topbar();
+let venues = [];
+
+// ── 직접 고르기 ──
+function fillHalls() {
+  const v = venues.find(x => x.venueId === $('pVenue').value), h = $('pHall');
+  h.replaceChildren(opt('', '홀 선택'), ...(v?.halls || []).map(x => opt(x.hallId, x.name))); fillSlots();
+}
+function fillSlots() {
+  const v = venues.find(x => x.venueId === $('pVenue').value), h = v?.halls.find(x => x.hallId === $('pHall').value);
+  const d = $('pDate').value ? new Date($('pDate').value + 'T00:00:00').getDay() : null;
+  const slots = (h?.slots || []).filter(s => s.weekday == null || d == null || s.weekday === d);
+  $('pSlot').replaceChildren(opt('', slots.length ? '시간대 선택' : '선택할 시간대 없음'),
+    ...slots.map(s => opt(s.timeSlotId, (s.weekday == null ? '매일 ' : DAYS[s.weekday] + ' ') + s.start + (s.label ? ' ' + s.label : ''))));
+}
+$('pVenue').addEventListener('change', fillHalls);
+$('pHall').addEventListener('change', fillSlots);
+$('pDate').addEventListener('change', fillSlots);
+$('pSave').addEventListener('click', async () => {
+  $('pMsg').textContent = '';
+  if (!$('pHall').value || !$('pDate').value) { $('pMsg').textContent = '예식장, 홀, 예식일을 고르세요'; return; }
+  $('pSave').disabled = true;
+  try { await api('POST', '/api/my/wedding', {hallId: $('pHall').value, timeSlotId: $('pSlot').value, weddingDate: $('pDate').value}); await load(); }
+  catch (e) { $('pMsg').textContent = e.message; } finally { $('pSave').disabled = false; }
+});
+
+// ── 내 예식 ──
+function summary(w) {
+  const box = $('summary'); box.replaceChildren();
+  const d = w.weddingDate ? new Date(w.weddingDate + 'T00:00:00') : null;
+  const item = (l, v) => { const c = el('div', 'sum'); c.append(el('div', 'stat-l', l), el('div', 'sum-v', v || '-')); return c; };
+  box.append(item('예식일', d ? w.weddingDate.replaceAll('-', '. ') + '. (' + DAYS[d.getDay()] + ')' : ''), item('시간', w.weddingTime),
+    item('예식장', w.venueName), item('홀', w.hallName), item('신랑 · 신부', [w.groomName, w.brideName].filter(Boolean).join(' ♥ ')), item('상태', w.status));
+}
+
+function sceneCard(s) {
+  const done = !!s.mediaUrl;
+  const c = el('div', 'wcard scene st-' + (s.isSkipped ? '취소' : done ? '완료' : '준비중'));
+  const kind = s.mediaType === 'video' ? '동영상' + (s.maxMediaSeconds ? ' (최대 ' + s.maxMediaSeconds + '초)' : '') : '사진';
+  const top = el('div', 'wc-top'); top.append(el('div', 'wc-title', s.seq + '. ' + s.name), el('div', 'wc-right', kind));
+  c.append(top, el('div', 'wc-sub', [s.startOffsetMin != null && '+' + s.startOffsetMin + '분', s.durationMin != null && s.durationMin + '분간', s.description].filter(Boolean).join('   ') || ' '));
+  if (done) { c.append(mediaPreview(s.mediaUrl, s.mediaType)); }
+  else if (s.sampleUrl) { const ex = el('div', 'sample'); ex.append(el('span', 'muted small', '예시'), mediaPreview(s.sampleUrl, s.mediaType)); c.append(ex); }
+
+  const chips = el('div', 'chips');
+  chips.append(el('span', 'chip ' + (done ? 'c-완료' : 'c-준비중'), done ? '올림 · ' + fmtBytes(s.mediaBytes) + (s.mediaSeconds ? ' · ' + s.mediaSeconds + '초' : '') : '아직 안 올림'));
+  if (s.isOptional) chips.append(el('span', 'chip', '선택 장면'));
+  const file = el('input'); file.type = 'file'; file.accept = s.mediaType === 'video' ? 'video/*' : 'image/*'; file.hidden = true;
+  const up = el('button', 'sm primary', done ? '다시 올리기' : (s.mediaType === 'video' ? '동영상 올리기' : '사진 올리기'));
+  const bar = el('div', 'progress'); bar.hidden = true; const fill = el('i'); bar.append(fill);
+  const msg = el('div', 'msg');
+  up.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    up.disabled = true; bar.hidden = false; msg.textContent = '';
+    try { await uploadMedia('wedding_scene', s.weddingSceneId, f, p => fill.style.width = Math.round(p * 100) + '%'); await load(); }
+    catch (e) { msg.textContent = e.message; up.disabled = false; bar.hidden = true; }
+  });
+  chips.append(up, file);
+  if (done) { const rm = el('button', 'sm danger', '삭제'); rm.addEventListener('click', async () => {
+    if (!confirm('올린 파일을 지울까요?')) return;
+    try { await api('POST', '/api/media/remove', {target: 'wedding_scene', id: s.weddingSceneId}); await load(); } catch (e) { msg.textContent = e.message; } }); chips.append(rm); }
+  c.append(chips, bar, msg);
+
+  // 곡·메모
+  const more = el('details', 'more'); more.append(el('summary', null, '곡·메모' + (s.musicTitle || s.memo ? ' ✓' : '')));
+  const g = el('div', 'grid');
+  const inp = (label, val, ph) => { const l = el('label', null, label + ' '); const i = el('input'); i.value = val || ''; if (ph) i.placeholder = ph; l.append(i); g.append(l); return i; };
+  const mt = inp('곡 제목', s.musicTitle), ma = inp('가수·연주', s.musicArtist);
+  const ml = el('label', 'full', '메모 (예식장에 전할 말) '); const mm = el('textarea'); mm.rows = 2; mm.value = s.memo || ''; ml.append(mm); g.append(ml);
+  const sk = el('label', 'check full'); const skc = el('input'); skc.type = 'checkbox'; skc.checked = s.isSkipped; sk.append(skc, ' 이 장면은 빼 주세요');
+  if (s.isOptional) g.append(sk);
+  const save = el('button', 'sm', '저장'); const sm = el('span', 'muted small');
+  save.addEventListener('click', async () => {
+    try { await api('PUT', '/api/my/scenes/' + s.weddingSceneId, {musicTitle: mt.value, musicArtist: ma.value, memo: mm.value, isSkipped: s.isOptional && skc.checked}); sm.textContent = '저장했습니다'; }
+    catch (e) { sm.textContent = e.message; }
+  });
+  const row = el('div', 'chips'); row.append(save, sm);
+  more.append(g, row); c.append(more);
+  return c;
+}
+
+async function load() {
+  const r = await api('GET', '/api/my/wedding');
+  if (!r.wedding) {
+    $('pick').hidden = false; $('mine').hidden = true;
+    if (!venues.length) { venues = await api('GET', '/api/venues'); $('pVenue').replaceChildren(opt('', '예식장 선택'), ...venues.map(v => opt(v.venueId, v.name))); fillHalls(); }
+    return;
+  }
+  $('pick').hidden = true; $('mine').hidden = false;
+  summary(r.wedding);
+  const sc = r.scenes, up = sc.filter(s => s.mediaUrl).length, need = sc.filter(s => !s.mediaUrl && !s.isSkipped && !s.isOptional).length;
+  const st = (l, v) => { const c = el('div', 'stat'); c.append(el('div', 'stat-l', l), el('div', 'stat-v', v)); return c; };
+  $('stats').replaceChildren(st('장면', sc.length + '개'), st('올린 파일', up + '개'), st('꼭 올려야 할 남은 장면', need + '개'),
+    st('사진 · 동영상', sc.filter(s => s.mediaType === 'photo').length + ' · ' + sc.filter(s => s.mediaType === 'video').length));
+  const box = $('scenes'); box.replaceChildren();
+  if (!sc.length) { box.append(el('div', 'empty', '이 홀에 아직 기본 장면이 없습니다. 예식장에 문의해 주세요.')); return; }
+  const sec = el('section', 'group'), body = el('div', 'g-body');
+  sc.forEach(s => body.append(sceneCard(s))); sec.append(body); box.append(sec);
+}
+load().catch(e => $('scenes').replaceChildren(el('div', 'empty', e.message)));
+</script>
+</body></html>

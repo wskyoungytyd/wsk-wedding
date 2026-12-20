@@ -14,15 +14,27 @@ Go 서버 한 개(`server/`)가 화면(`web/`)과 API(`/api/*`)를 함께 처리
 - **로그인**: `app_accounts` 의 아이디/비밀번호 (테스트 단계: 평문 비교. 운영 전 해시로 바꿀 것).
 
 ## 화면 / API
-| 경로 | 내용 |
+| 화면 | 누가 | 내용 |
+|---|---|---|
+| `/login`, `/signup` | 모두 / 신랑·신부 | 로그인 (계정 종류별 첫 화면으로 이동), 신랑·신부 가입 |
+| `/` | 관리자 | 웨딩 마스터: 필터·탭·요약 카드·날짜별/예식장별 카드 목록, 예식 등록·수정·삭제, 내 얼굴 사진 |
+| `/admin` | 슈퍼 관리자 | 예식장 등록, 홀·시간대·기본 장면(샘플 파일), 예식장 관리자 지정, 계정·권한 유형 |
+| `/venue` | 예식장 관리자 | 가입한 신랑·신부에게 예식장·홀·시간대 배정, 홀·시간대·기본 장면 관리 |
+| `/my` | 신랑·신부 | 예식장·홀·시간대 선택(배정됐으면 자동), 장면별 사진·동영상 올리기, 곡·메모 |
+
+| API | 내용 |
 |---|---|
-| `/login` | 로그인 |
-| `/` | 오른쪽 위 동그라미 = 내 얼굴 사진 등록(사진 선택·카메라). 웨딩 마스터 관리: 목록·검색·등록·수정·삭제, 예식장/홀/시간대 선택 |
-| `GET/POST /api/weddings`, `GET/PUT/DELETE /api/weddings/{id}` | 예식 CRUD (권한은 RLS) |
-| `GET /api/venues` | 예식장 → 홀 → 시간대 선택 목록 |
-| `GET /api/me`, `POST/DELETE /api/me/photo` | 내 정보·얼굴 사진 (Tigris 비공개 저장, DB `app_accounts.photo_key` 에는 키만, 보여줄 때 서명 URL) |
-| `POST /api/upload-url` | 사진·영상 업로드용 서명 URL |
-| `/healthz`, `/readyz` | 서버 확인 / DB·Tigris 연결 확인 |
+| `POST /api/login`, `POST /api/signup` | 로그인, 신랑·신부 가입 |
+| `GET/POST /api/weddings`, `GET/PUT/DELETE /api/weddings/{id}`, `GET /api/venues` | 웨딩 마스터 |
+| `GET /api/me`, `POST/DELETE /api/me/photo` | 내 정보·얼굴 사진 |
+| `/api/admin/venues*`, `/api/admin/accounts*`, `/api/admin/types*` | 슈퍼 관리자 |
+| `/api/manage/*` | 홀·시간대·기본 장면 (예식장 관리자·슈퍼 관리자, RLS) |
+| `GET /api/couples/unassigned`, `POST /api/couples/assign` | 예식장 관리자 배정 |
+| `GET/POST /api/my/wedding`, `PUT /api/my/scenes/{id}` | 신랑·신부 |
+| `POST /api/media/upload-url` → 브라우저가 Tigris 로 PUT → `POST /api/media/confirm`, `POST /api/media/remove` | 장면 파일 (사진 30MB, 동영상 2GB, 장면이 정한 종류만) |
+| `/healthz`, `/readyz`, `/api/public/version` | 상태·빌드 |
+
+DB 변경 기록은 `db/` (모두 wsk 에 적용됨). 서버가 시작할 때 Tigris 버킷 CORS 를 `https://<앱>.fly.dev` 로 설정합니다 (도메인을 붙이면 `EXTRA_ORIGINS` secret 에 추가).
 
 ## 1. 내 PC에서 해보기 (Go 1.25 이상)
 ```bash

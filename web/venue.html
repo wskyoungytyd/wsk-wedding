@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>예식장 관리자 · 웨딩 일정</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="top">
+  <div class="top-l"><h1>예식장 관리자</h1><span class="tag" id="build"></span></div>
+  <div class="top-r"><span class="muted small" id="loaded"></span><span id="nav" class="nav"></span>
+    <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
+</header>
+<main>
+  <div class="panel filters">
+    <div class="f"><label>예식장</label><select id="venue"></select></div>
+    <div class="f" id="qBox"><label>신랑·신부 (아이디·이름·연락처)</label><input id="q" placeholder="예: 홍길동"></div>
+    <div class="f btns"><button class="primary" id="search">조회</button></div>
+  </div>
+  <div class="tabs-row">
+    <nav class="tabs"><button class="on" data-tab="assign">신랑·신부 배정</button><button data-tab="halls">홀·시간대·기본 장면</button></nav>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="groups"></div>
+</main>
+
+<dialog id="aDlg"><form id="aFrm" method="dialog">
+  <h2>예식 배정</h2>
+  <div class="grid">
+    <label>신랑 <select name="groomId"></select></label>
+    <label>신부 <select name="brideId"></select></label>
+    <label>홀 * <select name="hallId" required></select></label>
+    <label>예식일 * <input type="date" name="weddingDate" required></label>
+    <label>시간대 <select name="timeSlotId"></select></label>
+    <label>제목 <input name="title" placeholder="비우면 신랑·신부 이름"></label>
+  </div>
+  <p class="hint" style="text-align:left">배정하면 그 홀의 기본 장면이 예식에 복사되고, 신랑·신부가 로그인하면 바로 장면 목록이 보입니다.</p>
+  <div class="msg" id="aMsg"></div>
+  <div class="actions"><button type="button" id="aCancel">닫기</button><button type="submit" class="primary" id="aSave">배정</button></div>
+</form></dialog>
+
+<script src="/common.js"></script>
+<script src="/halls.js"></script>
+<script>
+requireLogin(['venue_admin', 'super_admin']);
+topbar();
+let tab = 'assign', myVenues = [], couples = [], venueOpts = [];
+const halls = HallManager($('groups'), $('stats'));
+
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('qBox').hidden = tab !== 'assign'; show();
+}));
+$('venue').addEventListener('change', show);
+$('search').addEventListener('click', () => load());
+$('q').addEventListener('input', () => tab === 'assign' && renderAssign());
+
+function show() { if (tab === 'halls') halls.show($('venue').value); else renderAssign(); }
+
+function renderAssign() {
+  const st = (l, v) => { const c = el('div', 'stat'); c.append(el('div', 'stat-l', l), el('div', 'stat-v', v)); return c; };
+  $('stats').replaceChildren(st('배정 기다리는 신랑·신부', couples.length + '명'),
+    st('신랑', couples.filter(c => c.coupleRole === 'groom').length + '명'), st('신부', couples.filter(c => c.coupleRole === 'bride').length + '명'));
+  const box = $('groups'); box.replaceChildren();
+  const k = $('q').value.trim();
+  const list = couples.filter(c => !k || [c.loginId, c.name, c.phone].join(' ').includes(k));
+  const bar = el('div', 'legend'); bar.append(el('span', 'muted small', '가입했지만 아직 예식이 없는 신랑·신부입니다. 카드를 누르면 예식장·홀·시간대를 배정합니다.'));
+  box.append(bar);
+  if (!list.length) { box.append(el('div', 'empty', couples.length ? '조건에 맞는 사람이 없습니다' : '배정을 기다리는 신랑·신부가 없습니다')); return; }
+  const sec = el('section', 'group'), body = el('div', 'g-body');
+  for (const c of list) {
+    const card = el('div', 'wcard st-준비중');
+    const top = el('div', 'wc-top'); top.append(el('div', 'wc-title', c.name + '  (' + c.loginId + ')'), el('div', 'wc-right', c.coupleRole === 'groom' ? '신랑' : c.coupleRole === 'bride' ? '신부' : '-'));
+    card.append(top, el('div', 'wc-sub', [c.phone, '가입 ' + c.createdAt].filter(Boolean).join('   ')));
+    card.addEventListener('click', () => openAssign(c)); body.append(card);
+  }
+  sec.append(body); box.append(sec);
+}
+
+// ── 배정 ──
+const aFrm = $('aFrm'), aDlg = $('aDlg');
+const coupleOpt = c => opt(c.accountId, c.name + ' (' + c.loginId + ')' + (c.phone ? ' ' + c.phone : ''));
+function fillAssignSlots() {
+  const v = venueOpts.find(x => x.venueId === $('venue').value), h = v?.halls.find(x => x.hallId === aFrm.hallId.value);
+  const d = aFrm.weddingDate.value ? new Date(aFrm.weddingDate.value + 'T00:00:00').getDay() : null;
+  const slots = (h?.slots || []).filter(s => s.weekday == null || d == null || s.weekday === d);
+  aFrm.timeSlotId.replaceChildren(opt('', slots.length ? '선택' : '시간대 없음'), ...slots.map(s => opt(s.timeSlotId, (s.weekday == null ? '매일 ' : DAYS[s.weekday] + ' ') + s.start + (s.label ? ' ' + s.label : ''))));
+}
+aFrm.hallId.addEventListener('change', fillAssignSlots);
+aFrm.weddingDate.addEventListener('change', fillAssignSlots);
+function openAssign(c) {
+  if (!$('venue').value) { alert('관리하는 예식장이 없습니다'); return; }
+  aFrm.reset(); $('aMsg').textContent = '';
+  aFrm.groomId.replaceChildren(opt('', '-'), ...couples.filter(x => x.coupleRole !== 'bride').map(coupleOpt));
+  aFrm.brideId.replaceChildren(opt('', '-'), ...couples.filter(x => x.coupleRole !== 'groom').map(coupleOpt));
+  if (c.coupleRole === 'bride') aFrm.brideId.value = c.accountId; else aFrm.groomId.value = c.accountId;
+  const v = venueOpts.find(x => x.venueId === $('venue').value);
+  aFrm.hallId.replaceChildren(opt('', '홀 선택'), ...(v?.halls || []).map(h => opt(h.hallId, h.name)));
+  fillAssignSlots(); aDlg.showModal();
+}
+$('aCancel').addEventListener('click', () => aDlg.close());
+aFrm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = Object.fromEntries(new FormData(aFrm));
+  const g = couples.find(x => x.accountId === b.groomId), br = couples.find(x => x.accountId === b.brideId);
+  if (!g && !br) { $('aMsg').textContent = '신랑이나 신부를 고르세요'; return; }
+  Object.assign(b, {groomName: g?.name || '', groomPhone: g?.phone || '', brideName: br?.name || '', bridePhone: br?.phone || ''});
+  if (!b.title) b.title = [g?.name, br?.name].filter(Boolean).join(' ♥ ');
+  $('aSave').disabled = true;
+  try { await api('POST', '/api/couples/assign', b); aDlg.close(); await load(); alert('배정했습니다. 웨딩 마스터 화면에서 확인할 수 있습니다.'); }
+  catch (err) { $('aMsg').textContent = err.message; } finally { $('aSave').disabled = false; }
+});
+
+async function load() {
+  try {
+    [myVenues, couples, venueOpts] = await Promise.all([api('GET', '/api/manage/my-venues'), api('GET', '/api/couples/unassigned'), api('GET', '/api/venues')]);
+    const v = $('venue'), cur = v.value;
+    v.replaceChildren(...myVenues.map(x => opt(x.venueId, x.name)));
+    if (cur && myVenues.some(x => x.venueId === cur)) v.value = cur;
+    if (!myVenues.length) v.replaceChildren(opt('', '관리하는 예식장 없음'));
+    $('loaded').textContent = '조회 ' + new Date().toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit', second: '2-digit'});
+    show();
+  } catch (e) { $('groups').replaceChildren(el('div', 'empty', e.message)); }
+}
+load();
+</script>
+</body></html>

@@ -143,7 +143,7 @@ func (d *DB) deleteWedding(ctx context.Context, acc, id string) (bool, error) {
 }
 
 // 예식을 수정할 수 있는 계정인지 (owner/신랑/신부/editor 또는 예식장 관리자)
-func (d *DB) canEditWedding(ctx context.Context, acc, id string) (bool, error) {
+func (d *DB) _canEditWedding(ctx context.Context, acc, id string) (bool, error) {
 	var ok bool
 	err := d.asUser(ctx, acc, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `select is_wedding_member($1::uuid, array['owner','groom','bride','editor'])

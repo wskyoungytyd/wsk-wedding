@@ -5,7 +5,7 @@
 <header class="top">
   <div class="top-l"><h1>슈퍼 관리자 · 예식장 관리</h1><span class="tag" id="build"></span></div>
   <div class="top-r"><span class="muted small" id="loaded"></span>
-    <a class="btn" href="/">웨딩 마스터</a>
+    <span id="nav" class="nav"></span>
     <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
 </header>
 <main>
@@ -18,9 +18,10 @@
     <div class="f btns"><button class="primary" id="search">조회</button><button id="reset">초기화</button></div>
   </div>
   <div class="tabs-row">
-    <nav class="tabs"><button class="on" data-tab="venues">예식장</button><button data-tab="admins">예식장 관리자</button></nav>
+    <nav class="tabs"><button class="on" data-tab="venues">예식장</button><button data-tab="halls">홀·시간대·기본 장면</button><button data-tab="admins">예식장 관리자</button><button data-tab="accounts">계정·권한</button></nav>
     <button class="primary" id="add">+ 예식장 등록</button>
   </div>
+  <div class="panel venue-pick" id="venuePick" hidden><div class="f"><label>예식장</label><select id="hVenue"></select></div></div>
   <div class="stats" id="stats"></div>
   <div class="legend"><span class="muted small" id="count"></span></div>
   <div id="groups"></div>
@@ -73,44 +74,43 @@
   </div>
 </form></dialog>
 
+<script src="/common.js"></script>
+<script src="/halls.js"></script>
+<script src="/accounts.js"></script>
 <script>
-const token = sessionStorage.getItem('token');
-if (!token) location.href = '/login';
-const me = JSON.parse(sessionStorage.getItem('account') || '{}');
-if (me.accountType !== 'super_admin') location.href = '/';
-document.getElementById('who').textContent = me.name || '';
-document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
-
-async function api(method, url, body) {
-  const r = await fetch(url, {method, headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
-    body: body ? JSON.stringify(body) : undefined});
-  if (r.status === 401) { sessionStorage.clear(); location.href = '/login'; throw new Error('로그인 필요'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
-  return j;
-}
-const $ = id => document.getElementById(id);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+requireLogin(['super_admin']);
+topbar();
 const won = n => n == null ? '' : n.toLocaleString('ko-KR') + '원';
 const TYPES = ['웨딩홀','호텔','하우스','컨벤션','야외','교회·성당','기타'];
 const ROLE = {owner: '대표', manager: '매니저'};
 let venues = [], editing = null, tab = 'venues';
-
-fetch('/api/public/version').then(r => r.json()).then(v => { if (v.build) $('build').textContent = '빌드 ' + v.build; else $('build').remove(); }).catch(() => $('build').remove());
+const halls = HallManager($('groups'), $('stats'));
 TYPES.forEach(t => { $('fType').append(opt(t, t)); $('frm').venueType.append(opt(t, t)); });
 
 // ── 필터·탭 ──
 for (const id of ['fType', 'fRegion', 'fAdmin']) $(id).addEventListener('change', render);
 for (const id of ['fName', 'fAdminName']) $(id).addEventListener('input', render);
 $('search').addEventListener('click', () => load());
+// 계정·권한 탭은 accounts.js
+
 $('reset').addEventListener('click', () => { for (const id of ['fName', 'fType', 'fRegion', 'fAdmin', 'fAdminName']) $(id).value = ''; render(); });
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
   tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  $('add').textContent = tab === 'venues' ? '+ 예식장 등록' : '+ 관리자 지정';
-  render();
+  $('add').textContent = {venues: '+ 예식장 등록', admins: '+ 관리자 지정', accounts: '+ 계정 만들기'}[tab] || '';
+  $('add').hidden = tab === 'halls';
+  $('venuePick').hidden = tab !== 'halls';
+  document.querySelector('.filters').hidden = tab === 'halls' || tab === 'accounts';
+  $('count').textContent = '';
+  if (tab === 'halls') { fillHallVenues(); halls.show($('hVenue').value); }
+  else if (tab === 'accounts') loadAccounts();
+  else render();
 }));
-$('add').addEventListener('click', () => tab === 'venues' ? openVenue() : openAdmin());
+$('add').addEventListener('click', () => tab === 'venues' ? openVenue() : tab === 'admins' ? openAdmin() : openAccount());
+function fillHallVenues() {
+  const v = $('hVenue'), cur = v.value; v.replaceChildren(...venues.map(x => opt(x.venueId, x.name)));
+  if (cur && venues.some(x => x.venueId === cur)) v.value = cur;
+}
+$('hVenue').addEventListener('change', () => halls.show($('hVenue').value));
 
 function filtered() {
   const q = $('fName').value.trim(), t = $('fType').value, rg = $('fRegion').value, ad = $('fAdmin').value, an = $('fAdminName').value.trim();
@@ -144,6 +144,10 @@ function venueCard(v) {
   if (!v.admins.length) chips.append(el('span', 'chip c-준비중', '관리자 없음'));
   c.append(chips);
   if (v.admins.length) { const a = el('div', 'chips admins'); v.admins.forEach(x => a.append(adminChip(v, x))); c.append(a); }
+  const go = el('button', 'sm', '홀·시간대·장면 관리 →');
+  go.addEventListener('click', e => { e.stopPropagation(); $('hVenue').value = ''; fillHallVenues(); $('hVenue').value = v.venueId;
+    document.querySelector('.tabs button[data-tab="halls"]').click(); });
+  const r = el('div', 'chips'); r.style.marginTop = '6px'; r.append(go); c.append(r);
   c.addEventListener('click', () => openVenue(v));
   return c;
 }
@@ -199,7 +203,7 @@ async function load() {
     const rg = $('fRegion'), cur = rg.value; rg.replaceChildren(opt('', '전체'));
     [...new Set(venues.map(v => v.region).filter(Boolean))].sort().forEach(r => rg.append(opt(r, r))); rg.value = cur;
     $('loaded').textContent = '조회 ' + new Date().toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit', second: '2-digit'});
-    render();
+    if (tab === 'venues' || tab === 'admins') render();
   } catch (e) { $('groups').replaceChildren(el('div', 'empty', e.message)); }
 }
 
