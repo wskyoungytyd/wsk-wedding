@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -49,6 +50,19 @@ func (f *Files) uploadURL(ctx context.Context, key, mime string) (string, error)
 	r, err := f.presign.PresignPutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(f.bucket), Key: aws.String(key), ContentType: aws.String(mime),
 	}, s3.WithPresignExpires(15*time.Minute))
+	if err != nil {
+		return "", err
+	}
+	return r.URL, nil
+}
+
+const urlTTL = time.Hour
+
+// 다운로드용 (브라우저가 열지 않고 파일로 저장하게)
+func (f *Files) attachmentURL(ctx context.Context, key string) (string, error) {
+	name := key[strings.LastIndex(key, "/")+1:]
+	r, err := f.presign.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(f.bucket), Key: aws.String(key),
+		ResponseContentDisposition: aws.String(`attachment; filename="` + name + `"`)}, s3.WithPresignExpires(urlTTL))
 	if err != nil {
 		return "", err
 	}

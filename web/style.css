@@ -140,3 +140,13 @@ input.search{width:min(360px,100%)}
 details.more{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
 details.more summary{cursor:pointer;font-size:13px;color:var(--muted)}
 details.more .grid{margin:8px 0}
+/* 개발자 도구 */
+button.on{background:#e6edfb;border-color:#cdd9f5;color:var(--blue)}
+.dev{margin-bottom:14px;border-color:#cdd9f5;background:#f7f9fe}
+.dev-item{border-top:1px dashed var(--line);padding:10px 0}
+.dev-block{margin-top:8px;padding:8px;border-radius:6px;background:#f3f5f9;font-size:12px}
+.dev-row{display:flex;align-items:flex-start;gap:8px;margin:3px 0}
+.dev-k{min-width:80px;color:var(--muted);flex:none}
+.dev-v{flex:1;word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--text)}
+a.dev-v{color:var(--blue)}
+.dev-row button{flex:none;padding:2px 8px;font-size:11px}

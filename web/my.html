@@ -4,7 +4,7 @@
 <body>
 <header class="top">
   <div class="top-l"><h1>우리 예식</h1><span class="tag" id="build"></span></div>
-  <div class="top-r"><span class="small" id="who"></span><button id="logout">로그아웃</button></div>
+  <div class="top-r"><button id="devBtn" class="sm" hidden>개발자 도구</button><span class="small" id="who"></span><button id="logout">로그아웃</button></div>
 </header>
 <main>
   <!-- 아직 예식이 없을 때 -->
@@ -26,6 +26,7 @@
     <div class="panel summary" id="summary"></div>
     <div class="tabs-row"><nav class="tabs"><button class="on">장면별 사진·동영상</button></nav></div>
     <div class="stats" id="stats"></div>
+    <div class="panel dev" id="devPanel" hidden></div>
     <div class="legend"><span class="muted small">장면마다 사진 또는 동영상을 올려 주세요. 예식장에서 정한 종류만 올릴 수 있습니다.</span></div>
     <div id="scenes"></div>
   </div>
@@ -34,7 +35,43 @@
 <script>
 requireLogin(['couple']);
 topbar();
-let venues = [];
+let venues = [], dev = null, devOn = sessionStorage.getItem('devtools') === '1';
+$('devBtn').addEventListener('click', () => { devOn = !devOn; sessionStorage.setItem('devtools', devOn ? '1' : ''); load(); });
+
+// ── 개발자 도구: 장면 파일의 버킷·키·전체 다운로드 주소 ──
+function copyBtn(text) {
+  const b = el('button', 'sm', '복사');
+  b.addEventListener('click', async e => { e.stopPropagation(); try { await navigator.clipboard.writeText(text); b.textContent = '복사됨'; } catch { prompt('복사하세요', text); } setTimeout(() => b.textContent = '복사', 1500); });
+  return b;
+}
+function devRow(label, value, link) {
+  const r = el('div', 'dev-row'); r.append(el('span', 'dev-k', label));
+  const v = link ? el('a', 'dev-v', value) : el('code', 'dev-v', value);
+  if (link) { v.href = value; v.target = '_blank'; v.rel = 'noopener'; }
+  r.append(v, copyBtn(value)); return r;
+}
+function devBlock(s) {
+  const d = el('div', 'dev-block');
+  if (!s.mediaKey) { d.append(el('div', 'muted small', '첨부 파일 없음')); return d; }
+  d.append(devRow('버킷', dev.bucket), devRow('객체 키', s.mediaKey), devRow('S3 경로', 's3://' + dev.bucket + '/' + s.mediaKey));
+  if (s.downloadUrl) d.append(devRow('다운로드 URL', s.downloadUrl, true));
+  d.append(devRow('보기 URL', s.mediaUrl, true));
+  d.append(el('div', 'muted small', [s.mediaMime, fmtBytes(s.mediaBytes), s.mediaSeconds && s.mediaSeconds + '초'].filter(Boolean).join(' · ')));
+  return d;
+}
+function renderDev(scenes) {
+  const p = $('devPanel');
+  $('devBtn').hidden = !dev; $('devBtn').classList.toggle('on', devOn);
+  p.hidden = !(dev && devOn); if (p.hidden) return;
+  p.replaceChildren();
+  const exp = new Date(dev.expiresAt).toLocaleString('ko-KR');
+  const head = el('div', 'g-head'); head.append(el('span', 'g-title', '개발자 도구 · 장면 첨부 파일'), el('span', 'tag', '버킷 ' + dev.bucket),
+    el('span', 'tag', '엔드포인트 ' + (dev.endpoint || '-')), el('span', 'tag', 'URL 만료 ' + exp + ' (' + dev.ttlMinutes + '분)'));
+  p.append(head, el('div', 'muted small', '서명된 주소라 만료 전까지 로그인 없이 누구나 받을 수 있습니다. 공유하지 마세요. 새로고침하면 새 주소가 만들어집니다.'));
+  const files = scenes.filter(s => s.mediaKey);
+  if (!files.length) { p.append(el('div', 'empty', '아직 올린 파일이 없습니다')); return; }
+  for (const s of files) { const sec = el('div', 'dev-item'); sec.append(el('div', 'wc-title', s.seq + '. ' + s.name), devBlock(s)); p.append(sec); }
+}
 
 // ── 직접 고르기 ──
 function fillHalls() {
@@ -96,6 +133,7 @@ function sceneCard(s) {
     if (!confirm('올린 파일을 지울까요?')) return;
     try { await api('POST', '/api/media/remove', {target: 'wedding_scene', id: s.weddingSceneId}); await load(); } catch (e) { msg.textContent = e.message; } }); chips.append(rm); }
   c.append(chips, bar, msg);
+  if (dev && devOn) c.append(devBlock(s));
 
   // 곡·메모
   const more = el('details', 'more'); more.append(el('summary', null, '곡·메모' + (s.musicTitle || s.memo ? ' ✓' : '')));
@@ -123,6 +161,8 @@ async function load() {
     return;
   }
   $('pick').hidden = true; $('mine').hidden = false;
+  dev = r.dev || null;
+  renderDev(r.scenes);
   summary(r.wedding);
   const sc = r.scenes, up = sc.filter(s => s.mediaUrl).length, need = sc.filter(s => !s.mediaUrl && !s.isSkipped && !s.isOptional).length;
   const st = (l, v) => { const c = el('div', 'stat'); c.append(el('div', 'stat-l', l), el('div', 'stat-v', v)); return c; };
