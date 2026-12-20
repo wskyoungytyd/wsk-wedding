@@ -5,7 +5,7 @@
 <header class="top">
   <div class="top-l"><h1>웨딩 마스터 관리</h1><span class="tag" id="build"></span></div>
   <div class="top-r"><span class="muted small" id="loaded"></span>
-    <a class="btn" id="superLink" href="/admin" hidden>예식장 관리</a>
+    <span id="nav" class="nav"></span>
     <button class="avatar" id="meBtn" title="내 사진"><img id="meImg" alt=""><span id="meInit"></span></button>
     <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
 </header>
@@ -72,35 +72,18 @@
   </div>
 </form></dialog>
 
+<script src="/common.js"></script>
 <script>
-const token = sessionStorage.getItem('token');
-if (!token) location.href = '/login';
-const me = JSON.parse(sessionStorage.getItem('account') || '{}');
-document.getElementById('who').textContent = me.name || me.accountType || '';
-if (me.accountType === 'super_admin') document.getElementById('superLink').hidden = false;
-document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
-
-async function api(method, url, body) {
-  const r = await fetch(url, {method, headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
-    body: body ? JSON.stringify(body) : undefined});
-  if (r.status === 401) { sessionStorage.clear(); location.href = '/login'; throw new Error('로그인 필요'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
-  return j;
-}
+requireLogin(['super_admin', 'system_admin', 'venue_admin']);
+topbar();
 
 let rows = [], venues = [], editing = null, tab = 'date';
-const $ = id => document.getElementById(id);
 const frm = $('frm'), dlg = $('dlg');
-const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const days = ['일','월','화','수','목','금','토'];
+const days = DAYS;
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const fmtDate = s => { if (!s) return '날짜 미정'; const d = new Date(s + 'T00:00:00'); return s.replaceAll('-', '. ') + '. (' + days[d.getDay()] + ')'; };
 const won = n => n == null ? '' : n.toLocaleString('ko-KR') + '원';
 
-// ── 빌드 표시 ──
-fetch('/api/public/version').then(r => r.json()).then(v => { if (v.build) $('build').textContent = '빌드 ' + v.build; else $('build').remove(); }).catch(() => $('build').remove());
 
 // ── 필터 ──
 function setRange(kind) {

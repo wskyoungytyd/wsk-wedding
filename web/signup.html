@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>회원가입 · 웨딩 일정</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<form class="login" id="f">
+  <h1>신랑·신부 회원가입</h1>
+  <div class="seg"><label><input type="radio" name="coupleRole" value="groom" required> 신랑</label><label><input type="radio" name="coupleRole" value="bride"> 신부</label></div>
+  <input name="name" placeholder="이름" required autocomplete="name">
+  <input name="phone" placeholder="연락처 (예: 010-1234-5678)" inputmode="tel" autocomplete="tel">
+  <input name="loginId" placeholder="아이디 (영문·숫자 4~30자)" required autocomplete="username" pattern="[A-Za-z0-9._\-]{4,30}">
+  <input name="password" type="password" placeholder="비밀번호 (4자 이상)" required minlength="4" autocomplete="new-password">
+  <input name="password2" type="password" placeholder="비밀번호 확인" required autocomplete="new-password">
+  <button class="primary">가입하기</button>
+  <div class="msg" id="msg"></div>
+  <p class="hint">이미 가입하셨나요? <a href="/login">로그인</a></p>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target)), msg = document.getElementById('msg');
+  msg.textContent = '';
+  if (fd.password !== fd.password2) { msg.textContent = '비밀번호가 서로 다릅니다'; return; }
+  delete fd.password2;
+  const r = await fetch('/api/signup', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(fd)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = j.error || '가입 실패'; return; }
+  sessionStorage.setItem('token', j.token);
+  sessionStorage.setItem('account', JSON.stringify(j.account));
+  location.href = '/my';
+});
+</script>
+</body></html>

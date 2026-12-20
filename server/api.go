@@ -8,12 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
-	"path"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +77,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == "/api/login":
 		a.login(w, r)
 		return
+	case r.Method == "POST" && r.URL.Path == "/api/signup":
+		a.signup(w, r)
+		return
 	}
 	acc, ok := a.auth(r)
 	if !ok {
@@ -91,6 +91,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.me(w, r, acc)
 	case r.URL.Path == "/api/admin/venues" || strings.HasPrefix(r.URL.Path, "/api/admin/venues/"):
 		a.admin(w, r, acc)
+	case strings.HasPrefix(r.URL.Path, "/api/admin/accounts") || strings.HasPrefix(r.URL.Path, "/api/admin/types"):
+		if acc.Type != "super_admin" {
+			fail(w, 403, "슈퍼 관리자만 사용할 수 있습니다")
+			return
+		}
+		a.accounts(w, r, acc)
 	case r.URL.Path == "/api/me/photo":
 		a.photo(w, r, acc)
 	case r.URL.Path == "/api/weddings" || strings.HasPrefix(r.URL.Path, "/api/weddings/"):
@@ -102,8 +108,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, list)
-	case r.Method == "POST" && r.URL.Path == "/api/upload-url":
-		a.uploadURL(w, r, acc)
+	case r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/api/media/"):
+		a.media(w, r, acc)
+	case strings.HasPrefix(r.URL.Path, "/api/manage/"):
+		a.manage(w, r, acc)
+	case strings.HasPrefix(r.URL.Path, "/api/my/"):
+		a.my(w, r, acc)
+	case strings.HasPrefix(r.URL.Path, "/api/couples"):
+		a.couples(w, r, acc)
 	default:
 		fail(w, 404, "없는 API")
 	}
@@ -164,39 +176,3 @@ func (a *API) auth(r *http.Request) (Account, bool) {
 }
 
 var safeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
-
-// 사진·영상 업로드용 서명 URL. 키 = weddings/<wedding_id>/<시각>-<파일명>
-// (실제 wedding_scenes.media_key 저장은 화면 작업 때 RLS 권한으로 처리)
-func (a *API) uploadURL(w http.ResponseWriter, r *http.Request, acc Account) {
-	if a.files == nil {
-		fail(w, 503, "파일 저장소가 설정되지 않았습니다")
-		return
-	}
-	var in struct{ WeddingID, FileName, Mime string }
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || in.WeddingID == "" || in.FileName == "" {
-		fail(w, 400, "weddingId, fileName 이 필요합니다")
-		return
-	}
-	if !strings.HasPrefix(in.Mime, "image/") && !strings.HasPrefix(in.Mime, "video/") {
-		fail(w, 400, "사진·영상만 올릴 수 있습니다")
-		return
-	}
-	// 이 예식을 수정할 수 있는 사람만 (보기만 하는 멤버는 안 됨)
-	ok, err := a.db.canEditWedding(r.Context(), acc.ID, in.WeddingID)
-	if err != nil {
-		dbError(w, "권한 확인", err)
-		return
-	}
-	if !ok {
-		fail(w, 403, "이 예식에 올릴 권한이 없습니다")
-		return
-	}
-	key := fmt.Sprintf("weddings/%s/%s-%s", in.WeddingID, strconv.FormatInt(time.Now().UnixMilli(), 10), safeName.ReplaceAllString(path.Base(in.FileName), "_"))
-	u, err := a.files.uploadURL(r.Context(), key, in.Mime)
-	if err != nil {
-		log.Printf("presign: %v", err)
-		fail(w, 500, "업로드 주소를 만들지 못했습니다")
-		return
-	}
-	writeJSON(w, 200, map[string]string{"key": key, "url": u})
-}

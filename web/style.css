@@ -112,3 +112,31 @@ a.btn:hover{background:#f3f4f6}
 .admin-chip{display:inline-flex;align-items:center;gap:4px;background:#e6edfb;color:var(--blue)}
 .admin-chip .x{border:none;background:none;padding:0 2px;color:inherit;font-size:14px;line-height:1;cursor:pointer}
 .pad{padding:8px 4px}
+
+/* 홀·시간대·장면 */
+.group.off{opacity:.6}
+.g-title.link{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.slots{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 2px 10px}
+.sub-title{font-size:12px;color:var(--muted);min-width:90px;font-weight:600}
+.slot{padding:4px 10px;border-radius:14px;font-size:13px;background:#e6edfb;border-color:#cdd9f5;color:var(--blue)}
+.slot.off{background:var(--chip);color:var(--muted);text-decoration:line-through}
+.media{display:block;max-width:100%;max-height:220px;border-radius:6px;margin:4px 0 8px;background:#000}
+img.media{background:none;object-fit:contain}
+label.check{flex-direction:row !important;align-items:center;gap:8px !important}
+a.btn.on{background:#e6edfb;border-color:#cdd9f5;color:var(--blue)}
+.progress{height:6px;border-radius:3px;background:var(--chip);overflow:hidden;margin-top:6px}
+.progress>i{display:block;height:100%;background:var(--blue);width:0}
+input.search{width:min(360px,100%)}
+.nav{display:flex;gap:6px}
+.seg{display:flex;gap:8px;margin-bottom:10px}
+.seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.seg label:has(input:checked){border-color:var(--blue);background:#e6edfb;color:var(--blue);font-weight:600}
+.seg input{width:auto;margin:0}
+.login .hint a{color:var(--blue)}
+.p-title{font-size:16px;margin:0 0 4px}
+.summary{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:6px}
+.sum-v{font-size:17px;font-weight:700}
+.sample{opacity:.75}
+details.more{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+details.more summary{cursor:pointer;font-size:13px;color:var(--muted)}
+details.more .grid{margin:8px 0}

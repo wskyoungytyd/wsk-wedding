@@ -59,6 +59,19 @@ func main() {
 	files, err := openFiles(ctx)
 	if err != nil {
 		log.Printf("파일 저장소(Tigris) 설정 안 됨: %v", err)
+	} else {
+		origins := []string{"http://localhost:8080"}
+		if app := env("FLY_APP_NAME"); app != "" {
+			origins = append(origins, "https://"+app+".fly.dev")
+		}
+		for _, o := range strings.Split(env("EXTRA_ORIGINS"), ",") { // 도메인 연결하면 여기에
+			if o = strings.TrimSpace(o); o != "" {
+				origins = append(origins, o)
+			}
+		}
+		if err := files.setCORS(ctx, origins); err != nil {
+			log.Printf("버킷 CORS 설정 실패 (브라우저 직접 업로드 안 될 수 있음): %v", err)
+		}
 	}
 
 	api := &API{db: db, files: files, secret: tokenSecret(env("TOKEN_SECRET"))}
