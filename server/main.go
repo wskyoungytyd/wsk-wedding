@@ -80,7 +80,7 @@ func main() {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("/readyz", api.ready)
 	mux.HandleFunc("/api/public/version", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]string{"build": env("BUILD_TAG")}) // Actions 가 넣는 빌드 번호·시각
+		writeJSON(w, 200, map[string]any{"build": env("BUILD_TAG"), "app": env("FLY_APP_NAME"), "dev": devTools()}) // Actions 가 넣는 빌드 번호·시각
 	})
 	mux.Handle("/api/", api)
 	mux.Handle("/", staticHandler(root))

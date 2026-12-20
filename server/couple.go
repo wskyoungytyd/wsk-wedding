@@ -21,6 +21,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// 개발자 도구: 스테이징 앱(stg-*)이거나 DEV_TOOLS=1 일 때만
+func devTools() bool {
+	return strings.HasPrefix(env("FLY_APP_NAME"), "stg-") || env("DEV_TOOLS") == "1"
+}
+
 var loginIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{4,30}$`)
 
 // 가입 남용 막기: IP당 1분에 5번
@@ -111,6 +116,7 @@ type MyScene struct {
 	MediaBytes  *int64   `json:"mediaBytes"`
 	MediaSec    *float64 `json:"mediaSeconds"`
 	MediaURL    string   `json:"mediaUrl"`
+	DownloadURL string   `json:"downloadUrl,omitempty"` // 개발자 도구용 (스테이징)
 	SampleKey   string   `json:"-"`
 	SampleURL   string   `json:"sampleUrl"`
 }
@@ -159,6 +165,9 @@ func (a *API) myWedding(ctx context.Context, acc string) (*Wedding, []MyScene, s
 		for i := range scenes {
 			if scenes[i].MediaKey != "" {
 				scenes[i].MediaURL, _ = a.files.downloadURL(ctx, scenes[i].MediaKey)
+				if devTools() {
+					scenes[i].DownloadURL, _ = a.files.attachmentURL(ctx, scenes[i].MediaKey)
+				}
 			}
 			if scenes[i].SampleKey != "" {
 				scenes[i].SampleURL, _ = a.files.downloadURL(ctx, scenes[i].SampleKey)
@@ -177,7 +186,12 @@ func (a *API) my(w http.ResponseWriter, r *http.Request, acc Account) {
 			dbError(w, "내 예식 조회", err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"wedding": wd, "scenes": scenes, "role": role})
+		out := map[string]any{"wedding": wd, "scenes": scenes, "role": role}
+		if devTools() && a.files != nil { // 스테이징에서만: 버킷·주소 만료 정보
+			out["dev"] = map[string]any{"bucket": a.files.bucket, "endpoint": env("AWS_ENDPOINT_URL_S3"),
+				"expiresAt": time.Now().Add(urlTTL).Format(time.RFC3339), "ttlMinutes": int(urlTTL.Minutes())}
+		}
+		writeJSON(w, 200, out)
 
 	case r.URL.Path == "/api/my/wedding" && r.Method == "POST":
 		var in struct{ HallID, TimeSlotID, WeddingDate string }
