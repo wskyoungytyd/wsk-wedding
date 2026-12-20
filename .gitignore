@@ -1,0 +1,14 @@
+# 비밀 값 (DB 비밀번호 등은 fly secrets 로만)
+.env
+.env.*
+*.pem
+fly.secrets*
+
+# 빌드 결과
+server/wedding
+server/server
+*.exe
+*.test
+*.out
+
+.DS_Store
