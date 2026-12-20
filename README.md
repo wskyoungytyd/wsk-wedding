@@ -17,9 +17,10 @@ Go 서버 한 개(`server/`)가 화면(`web/`)과 API(`/api/*`)를 함께 처리
 | 경로 | 내용 |
 |---|---|
 | `/login` | 로그인 |
-| `/` | 웨딩 마스터 관리: 목록·검색·등록·수정·삭제, 예식장/홀/시간대 선택 |
+| `/` | 오른쪽 위 동그라미 = 내 얼굴 사진 등록(사진 선택·카메라). 웨딩 마스터 관리: 목록·검색·등록·수정·삭제, 예식장/홀/시간대 선택 |
 | `GET/POST /api/weddings`, `GET/PUT/DELETE /api/weddings/{id}` | 예식 CRUD (권한은 RLS) |
 | `GET /api/venues` | 예식장 → 홀 → 시간대 선택 목록 |
+| `GET /api/me`, `POST/DELETE /api/me/photo` | 내 정보·얼굴 사진 (Tigris 비공개 저장, DB `app_accounts.photo_key` 에는 키만, 보여줄 때 서명 URL) |
 | `POST /api/upload-url` | 사진·영상 업로드용 서명 URL |
 | `/healthz`, `/readyz` | 서버 확인 / DB·Tigris 연결 확인 |
 

@@ -33,3 +33,11 @@ dialog h2{margin:0 0 14px;font-size:17px}
 .login input{width:100%;padding:10px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
 .login button{width:100%}
 @media (max-width:640px){.grid{grid-template-columns:1fr}.hide-m{display:none}}
+.me{display:flex;align-items:center;gap:8px}
+.avatar{width:34px;height:34px;padding:0;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#f3ede9;font-weight:600;color:var(--accent-d)}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.photo{width:min(420px,94vw)}
+.photo-box{width:220px;height:220px;margin:4px auto 10px;border-radius:50%;overflow:hidden;background:#f3ede9;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.photo-box img{width:100%;height:100%;object-fit:cover}
+.hint{font-size:13px;color:var(--muted);text-align:center;margin:0 0 6px}
+#meDlg{width:auto}
