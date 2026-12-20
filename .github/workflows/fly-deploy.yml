@@ -1,10 +1,13 @@
-# main 브랜치에 push 하면 Fly.io 앱 wsk-wedding 에 자동 배포
+# 브랜치별 Fly.io 자동 배포
+#   staging → stg-wsk-wedding (https://stg-wsk-wedding.fly.dev)   ← 지금 쓰는 것
+#   main    → wsk-wedding     (https://wsk-wedding.fly.dev)       ← 운영 시작할 때
+# PR 에서는 빌드 확인만. FLY_API_TOKEN 이 없으면 배포는 건너뜀.
 name: Fly 배포
 
 on:
   push:
-    branches: [main]
-  pull_request: {}         # PR 에서는 빌드 확인만
+    branches: [staging, main]
+  pull_request: {}
   workflow_dispatch: {}
 
 concurrency:
@@ -15,7 +18,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      # FLY_API_TOKEN 을 아직 등록 안 했으면 빌드 확인만 하고 배포는 건너뜀
+      APP: ${{ github.ref_name == 'main' && 'wsk-wedding' || 'stg-wsk-wedding' }}
       DEPLOY: ${{ github.event_name != 'pull_request' && secrets.FLY_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -33,9 +36,9 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@master
         if: env.DEPLOY == 'true'
-      - name: fly deploy
+      - name: fly deploy (${{ env.APP }})
         if: env.DEPLOY == 'true'
-        run: flyctl deploy --remote-only
+        run: flyctl deploy --remote-only -a "$APP"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
@@ -43,7 +46,7 @@ jobs:
         if: env.DEPLOY == 'true'
         run: |
           for i in 1 2 3 4 5 6; do
-            if curl -fsS -m 10 https://wsk-wedding.fly.dev/healthz; then echo; curl -sS -m 10 https://wsk-wedding.fly.dev/readyz; echo; exit 0; fi
+            if curl -fsS -m 10 "https://$APP.fly.dev/healthz"; then echo; curl -sS -m 10 "https://$APP.fly.dev/readyz"; echo; exit 0; fi
             sleep 10
           done
           echo "healthz 응답 없음"; exit 1
@@ -51,8 +54,8 @@ jobs:
       - name: 실패 시 원인 확인
         if: failure() && env.DEPLOY == 'true'
         run: |
-          flyctl secrets list -a wsk-wedding || true
-          flyctl status -a wsk-wedding || true
-          flyctl logs -a wsk-wedding --no-tail | tail -80 || true
+          flyctl secrets list -a "$APP" || true
+          flyctl status -a "$APP" || true
+          flyctl logs -a "$APP" --no-tail | tail -80 || true
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

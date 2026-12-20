@@ -142,6 +142,16 @@ func (d *DB) deleteWedding(ctx context.Context, acc, id string) (bool, error) {
 	return n > 0, err
 }
 
+// 예식을 수정할 수 있는 계정인지 (owner/신랑/신부/editor 또는 예식장 관리자)
+func (d *DB) canEditWedding(ctx context.Context, acc, id string) (bool, error) {
+	var ok bool
+	err := d.asUser(ctx, acc, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `select is_wedding_member($1::uuid, array['owner','groom','bride','editor'])
+			or coalesce(wedding_venue_admin($1::uuid), false)`, id).Scan(&ok)
+	})
+	return ok, err
+}
+
 type VenueOpt struct {
 	ID    string    `json:"venueId"`
 	Name  string    `json:"name"`
@@ -202,6 +212,10 @@ func (d *DB) venueOptions(ctx context.Context, acc string) ([]VenueOpt, error) {
 
 // DB 오류를 화면용 문장으로
 func dbError(w http.ResponseWriter, what string, err error) {
+	if errors.Is(err, errInactive) {
+		fail(w, 401, "사용할 수 없는 계정입니다. 다시 로그인하세요")
+		return
+	}
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {
 		switch pe.Code {

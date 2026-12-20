@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 )
 
 type DB struct{ pool *pgxpool.Pool }
+
+var errInactive = errors.New("비활성 계정")
 
 func openDB(ctx context.Context, url string) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(url)
@@ -39,8 +42,13 @@ func openDB(ctx context.Context, url string) (*DB, error) {
 func (d *DB) asUser(ctx context.Context, accountID string, fn func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
 		claims, _ := json.Marshal(map[string]string{"sub": accountID, "role": "authenticated"})
-		if _, err := tx.Exec(ctx, "select set_config('role','authenticated',true), set_config('request.jwt.claims',$1,true)", string(claims)); err != nil {
+		var active bool
+		if err := tx.QueryRow(ctx, `select set_config('role','authenticated',true), set_config('request.jwt.claims',$1,true),
+			exists(select 1 from app_accounts where account_id = auth.uid() and is_active)`, string(claims)).Scan(nil, nil, &active); err != nil {
 			return err
+		}
+		if !active { // 비활성화된 계정은 토큰이 남아 있어도 막음
+			return errInactive
 		}
 		return fn(tx)
 	})

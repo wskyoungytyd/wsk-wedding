@@ -1,5 +1,7 @@
 # 웨딩 일정 서비스 — Fly.io 설정
-app = "wsk-wedding"
+# 기본은 스테이징 앱. 운영(main) 배포 때는 Actions 가 -a wsk-wedding 으로 바꿔서 배포합니다.
+#   스테이징: stg-wsk-wedding.fly.dev   운영: wsk-wedding.fly.dev
+app = "stg-wsk-wedding"
 primary_region = "sin"            # 싱가포르 (DB "wsk" 와 같은 곳 → DB 왕복이 가장 빠름)
 
 [build]

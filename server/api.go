@@ -177,13 +177,13 @@ func (a *API) uploadURL(w http.ResponseWriter, r *http.Request, acc Account) {
 		fail(w, 400, "사진·영상만 올릴 수 있습니다")
 		return
 	}
-	// 이 예식을 볼 수 있는 사람인지 RLS로 확인
-	x, err := a.db.getWedding(r.Context(), acc.ID, in.WeddingID)
+	// 이 예식을 수정할 수 있는 사람만 (보기만 하는 멤버는 안 됨)
+	ok, err := a.db.canEditWedding(r.Context(), acc.ID, in.WeddingID)
 	if err != nil {
-		fail(w, 500, "권한 확인 오류")
+		dbError(w, "권한 확인", err)
 		return
 	}
-	if x == nil {
+	if !ok {
 		fail(w, 403, "이 예식에 올릴 권한이 없습니다")
 		return
 	}

@@ -92,14 +92,19 @@ async function load() {
   catch (e) { $('list').innerHTML = ''; const td = $('list').insertRow().insertCell(); td.colSpan = 6; td.className = 'empty'; td.textContent = e.message; }
 }
 
+// 저장된 값이 목록(사용 중인 것만)에 없으면 그대로 유지되도록 옵션을 추가 → 수정 저장 때 지워지지 않음
+function keep(sel, value, label) {
+  if (value && ![...sel.options].some(o => o.value === value)) sel.append(opt(value, label + ' (사용 안 함)'));
+  sel.value = value || '';
+}
 function fillVenues(sel) {
   const v = frm.venueId; v.replaceChildren(opt('', '(선택 안 함)'));
-  venues.forEach(x => v.append(opt(x.venueId, x.name))); v.value = sel || '';
+  venues.forEach(x => v.append(opt(x.venueId, x.name))); keep(v, sel, editing?.venueName || '이전 예식장');
 }
 function fillHalls(sel) {
   const h = frm.hallId, v = venues.find(x => x.venueId === frm.venueId.value);
   h.replaceChildren(opt('', '(선택 안 함)'));
-  (v?.halls || []).forEach(x => h.append(opt(x.hallId, x.name))); h.value = sel || '';
+  (v?.halls || []).forEach(x => h.append(opt(x.hallId, x.name))); keep(h, sel, editing?.hallName || '이전 홀');
 }
 const days = ['일','월','화','수','목','금','토'];
 function fillSlots(sel) {
@@ -108,7 +113,7 @@ function fillSlots(sel) {
   s.replaceChildren(opt('', '(선택 안 함)'));
   (h?.slots || []).forEach(x => s.append(opt(x.timeSlotId,
     (x.weekday == null ? '매일 ' : days[x.weekday] + ' ') + x.start + (x.label ? ' ' + x.label : ''))));
-  s.value = sel || '';
+  keep(s, sel, editing?.weddingTime || '이전 시간대');
 }
 frm.venueId.addEventListener('change', () => { fillHalls(); fillSlots(); });
 frm.hallId.addEventListener('change', () => fillSlots());
