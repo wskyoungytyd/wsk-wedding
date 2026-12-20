@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>웨딩 마스터 관리</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-<header><h1>웨딩 마스터 관리</h1><div><span class="who" id="who"></span> <button id="logout">로그아웃</button></div></header>
+<header><h1>웨딩 마스터 관리</h1><div class="me"><button class="avatar" id="meBtn" title="내 사진"><img id="meImg" alt=""><span id="meInit"></span></button><span class="who" id="who"></span> <button id="logout">로그아웃</button></div></header>
 <main>
   <div class="bar">
     <input id="q" placeholder="신랑·신부·제목 검색">
@@ -40,6 +40,21 @@
     <button type="button" class="danger left" id="del">삭제</button>
     <button type="button" id="cancel">닫기</button>
     <button type="submit" class="primary" id="save">저장</button>
+  </div>
+</form></dialog>
+
+<dialog id="meDlg"><form method="dialog" class="photo">
+  <h2>내 얼굴 사진</h2>
+  <div class="photo-box"><img id="pImg" alt=""><span id="pNone">등록된 사진이 없습니다</span></div>
+  <p class="hint">얼굴이 잘 보이는 정면 사진을 올려 주세요. 자동으로 줄여서 비공개로 저장됩니다.</p>
+  <input type="file" id="pFile" accept="image/*" hidden>
+  <input type="file" id="pCam" accept="image/*" capture="user" hidden>
+  <div class="msg" id="pMsg"></div>
+  <div class="actions">
+    <button type="button" class="danger left" id="pDel">사진 삭제</button>
+    <button type="button" id="pPick">사진 선택</button>
+    <button type="button" id="pShot">카메라로 찍기</button>
+    <button type="submit" class="primary">닫기</button>
   </div>
 </form></dialog>
 
@@ -159,6 +174,51 @@ $('del').addEventListener('click', async () => {
   try { await api('DELETE', '/api/weddings/' + editing.weddingId); dlg.close(); await load(); }
   catch (err) { $('fmsg').textContent = err.message; }
 });
+
+// ── 내 얼굴 사진 ──
+function showPhoto(url) {
+  for (const img of [$('meImg'), $('pImg')]) { img.src = url || ''; img.style.display = url ? '' : 'none'; }
+  $('meInit').style.display = url ? 'none' : '';
+  $('pNone').style.display = url ? 'none' : '';
+  $('pDel').style.display = url ? '' : 'none';
+}
+$('meInit').textContent = (me.name || '?').slice(0, 1);
+$('meBtn').addEventListener('click', () => { $('pMsg').textContent = ''; $('meDlg').showModal(); });
+$('pPick').addEventListener('click', () => $('pFile').click());
+$('pShot').addEventListener('click', () => $('pCam').click());
+
+// 긴 변 1024px JPEG 로 줄임 (아이폰 HEIC 도 브라우저가 읽을 수 있으면 JPEG 로 바뀜)
+async function shrink(file) {
+  const bmp = await createImageBitmap(file, {imageOrientation: 'from-image'});
+  const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+}
+async function upload(e) {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('pMsg').textContent = '올리는 중…';
+  let blob;
+  try { blob = await shrink(f); }
+  catch { $('pMsg').textContent = '이 사진 형식은 읽을 수 없습니다. JPG/PNG로 올려 주세요'; return; }
+  try {
+    const r = await fetch('/api/me/photo', {method: 'POST', headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'image/jpeg'}, body: blob});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
+    showPhoto(j.photoUrl); $('pMsg').textContent = '저장했습니다';
+  } catch (err) { $('pMsg').textContent = err.message; }
+}
+$('pFile').addEventListener('change', upload);
+$('pCam').addEventListener('change', upload);
+$('pDel').addEventListener('click', async () => {
+  if (!confirm('사진을 삭제할까요?')) return;
+  try { await api('DELETE', '/api/me/photo'); showPhoto(''); $('pMsg').textContent = '삭제했습니다'; }
+  catch (err) { $('pMsg').textContent = err.message; }
+});
+showPhoto('');
+api('GET', '/api/me').then(m => showPhoto(m.photoUrl)).catch(() => {});
 
 (async () => {
   try { venues = await api('GET', '/api/venues'); } catch (e) { venues = []; }

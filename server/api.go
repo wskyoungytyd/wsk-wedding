@@ -88,7 +88,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/api/me":
-		writeJSON(w, 200, acc)
+		a.me(w, r, acc)
+	case r.URL.Path == "/api/me/photo":
+		a.photo(w, r, acc)
 	case r.URL.Path == "/api/weddings" || strings.HasPrefix(r.URL.Path, "/api/weddings/"):
 		a.weddings(w, r, acc)
 	case r.Method == "GET" && r.URL.Path == "/api/venues":
