@@ -116,7 +116,6 @@ type MyScene struct {
 	MediaBytes  *int64   `json:"mediaBytes"`
 	MediaSec    *float64 `json:"mediaSeconds"`
 	MediaURL    string   `json:"mediaUrl"`
-	DownloadURL string   `json:"downloadUrl,omitempty"` // 개발자 도구용 (스테이징)
 	SampleKey   string   `json:"-"`
 	SampleURL   string   `json:"sampleUrl"`
 }
@@ -165,9 +164,6 @@ func (a *API) myWedding(ctx context.Context, acc string) (*Wedding, []MyScene, s
 		for i := range scenes {
 			if scenes[i].MediaKey != "" {
 				scenes[i].MediaURL, _ = a.files.downloadURL(ctx, scenes[i].MediaKey)
-				if devTools() {
-					scenes[i].DownloadURL, _ = a.files.attachmentURL(ctx, scenes[i].MediaKey)
-				}
 			}
 			if scenes[i].SampleKey != "" {
 				scenes[i].SampleURL, _ = a.files.downloadURL(ctx, scenes[i].SampleKey)
@@ -188,8 +184,7 @@ func (a *API) my(w http.ResponseWriter, r *http.Request, acc Account) {
 		}
 		out := map[string]any{"wedding": wd, "scenes": scenes, "role": role}
 		if devTools() && a.files != nil { // 스테이징에서만: 버킷·주소 만료 정보
-			out["dev"] = map[string]any{"bucket": a.files.bucket, "endpoint": env("AWS_ENDPOINT_URL_S3"),
-				"expiresAt": time.Now().Add(urlTTL).Format(time.RFC3339), "ttlMinutes": int(urlTTL.Minutes())}
+			out["dev"] = map[string]any{"bucket": a.files.bucket, "endpoint": env("AWS_ENDPOINT_URL_S3")}
 		}
 		writeJSON(w, 200, out)
 

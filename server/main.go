@@ -82,6 +82,7 @@ func main() {
 	mux.HandleFunc("/api/public/version", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"build": env("BUILD_TAG"), "app": env("FLY_APP_NAME"), "dev": devTools()}) // Actions 가 넣는 빌드 번호·시각
 	})
+	mux.HandleFunc("/files/", api.fileLink) // 만료 없는 고정 파일 주소
 	mux.Handle("/api/", api)
 	mux.Handle("/", staticHandler(root))
 

@@ -54,8 +54,8 @@ function devBlock(s) {
   const d = el('div', 'dev-block');
   if (!s.mediaKey) { d.append(el('div', 'muted small', '첨부 파일 없음')); return d; }
   d.append(devRow('버킷', dev.bucket), devRow('객체 키', s.mediaKey), devRow('S3 경로', 's3://' + dev.bucket + '/' + s.mediaKey));
-  if (s.downloadUrl) d.append(devRow('다운로드 URL', s.downloadUrl, true));
-  d.append(devRow('보기 URL', s.mediaUrl, true));
+  const link = location.origin + '/files/' + s.mediaKey.split('/').map(encodeURIComponent).join('/');
+  d.append(devRow('파일 주소', link, true), devRow('다운로드 주소', link + '?dl=1', true));
   d.append(el('div', 'muted small', [s.mediaMime, fmtBytes(s.mediaBytes), s.mediaSeconds && s.mediaSeconds + '초'].filter(Boolean).join(' · ')));
   return d;
 }
@@ -64,10 +64,9 @@ function renderDev(scenes) {
   $('devBtn').hidden = !dev; $('devBtn').classList.toggle('on', devOn);
   p.hidden = !(dev && devOn); if (p.hidden) return;
   p.replaceChildren();
-  const exp = new Date(dev.expiresAt).toLocaleString('ko-KR');
   const head = el('div', 'g-head'); head.append(el('span', 'g-title', '개발자 도구 · 장면 첨부 파일'), el('span', 'tag', '버킷 ' + dev.bucket),
-    el('span', 'tag', '엔드포인트 ' + (dev.endpoint || '-')), el('span', 'tag', 'URL 만료 ' + exp + ' (' + dev.ttlMinutes + '분)'));
-  p.append(head, el('div', 'muted small', '서명된 주소라 만료 전까지 로그인 없이 누구나 받을 수 있습니다. 공유하지 마세요. 새로고침하면 새 주소가 만들어집니다.'));
+    el('span', 'tag', '엔드포인트 ' + (dev.endpoint || '-')));
+  p.append(head, el('div', 'muted small', '파일 주소는 만료가 없고 로그인 없이 열립니다. 주소를 아는 사람은 누구나 받을 수 있으니 필요한 사람에게만 주세요.'));
   const files = scenes.filter(s => s.mediaKey);
   if (!files.length) { p.append(el('div', 'empty', '아직 올린 파일이 없습니다')); return; }
   for (const s of files) { const sec = el('div', 'dev-item'); sec.append(el('div', 'wc-title', s.seq + '. ' + s.name), devBlock(s)); p.append(sec); }
