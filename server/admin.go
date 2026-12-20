@@ -142,6 +142,9 @@ func (d *DB) addVenueAdmin(ctx context.Context, acc, venueID string, in adminIn)
 			if strings.TrimSpace(in.Password) == "" {
 				return errUser("새 계정이라 비밀번호가 필요합니다")
 			}
+			if strings.TrimSpace(in.Name) == "" {
+				in.Name = in.LoginID // 이름은 필수 칸
+			}
 			if e := tx.QueryRow(ctx, `insert into app_accounts (login_id, password, account_type, name, phone)
 				values ($1, $2, 'venue_admin', $3, $4) returning account_id::text`,
 				in.LoginID, in.Password, nz(in.Name), nz(in.Phone)).Scan(&accountID); e != nil {
