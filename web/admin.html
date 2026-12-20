@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>슈퍼 관리자 · 예식장 관리</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="top">
+  <div class="top-l"><h1>슈퍼 관리자 · 예식장 관리</h1><span class="tag" id="build"></span></div>
+  <div class="top-r"><span class="muted small" id="loaded"></span>
+    <a class="btn" href="/">웨딩 마스터</a>
+    <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
+</header>
+<main>
+  <div class="panel filters">
+    <div class="f"><label>예식장 이름·주소·연락처</label><input id="fName" placeholder="예: 더채플, 강남구"></div>
+    <div class="f"><label>유형</label><select id="fType"><option value="">전체</option></select></div>
+    <div class="f"><label>지역</label><select id="fRegion"><option value="">전체</option></select></div>
+    <div class="f"><label>관리자</label><select id="fAdmin"><option value="">전체</option><option value="none">관리자 없음</option><option value="has">관리자 있음</option></select></div>
+    <div class="f"><label>관리자 아이디·이름</label><input id="fAdminName" placeholder="예: chapel01"></div>
+    <div class="f btns"><button class="primary" id="search">조회</button><button id="reset">초기화</button></div>
+  </div>
+  <div class="tabs-row">
+    <nav class="tabs"><button class="on" data-tab="venues">예식장</button><button data-tab="admins">예식장 관리자</button></nav>
+    <button class="primary" id="add">+ 예식장 등록</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="legend"><span class="muted small" id="count"></span></div>
+  <div id="groups"></div>
+</main>
+
+<dialog id="dlg"><form id="frm" method="dialog">
+  <h2 id="dlgTitle">예식장 등록</h2>
+  <div class="grid">
+    <label class="full">예식장 이름 * <input name="name" required></label>
+    <label>유형 <select name="venueType"><option value="">선택</option></select></label>
+    <label>식사 형태 <select name="mealType"><option value="">선택</option><option>뷔페</option><option>코스</option><option>한상차림</option><option>기타</option></select></label>
+    <label>지역 (시·도) <input name="region" placeholder="예: 서울"></label>
+    <label>구·군 <input name="district" placeholder="예: 강남구"></label>
+    <label class="full">주소 <input name="address"></label>
+    <label class="full">상세 주소 <input name="addressDetail"></label>
+    <label>대표 전화 <input name="phone" inputmode="tel"></label>
+    <label>홈페이지 <input name="websiteUrl" placeholder="https://"></label>
+    <label>담당자 이름 <input name="managerName"></label>
+    <label>담당자 연락처 <input name="managerPhone" inputmode="tel"></label>
+    <label>식대 (1인, 원) <input name="mealPrice" type="number" min="0" step="1000"></label>
+    <label>대관료 (원) <input name="rentalFee" type="number" min="0" step="10000"></label>
+    <label>최소 보증 인원 <input name="minGuarantee" type="number" min="0"></label>
+    <label>최대 수용 인원 <input name="maxCapacity" type="number" min="0"></label>
+    <label class="full">주차 안내 <input name="parkingInfo"></label>
+    <label class="full">메모 <textarea name="memo" rows="2"></textarea></label>
+  </div>
+  <div class="msg" id="fmsg"></div>
+  <div class="actions">
+    <button type="button" class="danger left" id="del">삭제</button>
+    <button type="button" id="cancel">닫기</button>
+    <button type="submit" class="primary" id="save">저장</button>
+  </div>
+</form></dialog>
+
+<dialog id="aDlg"><form id="aFrm" method="dialog">
+  <h2>예식장 관리자 지정</h2>
+  <div class="grid">
+    <label class="full">예식장 <select name="venueId" required></select></label>
+    <label>아이디 * <input name="loginId" required autocomplete="off" placeholder="있는 아이디면 그 계정을 지정"></label>
+    <label>역할 <select name="role"><option value="manager">매니저</option><option value="owner">대표(owner)</option></select></label>
+    <label>비밀번호 <input name="password" autocomplete="new-password" placeholder="새 계정일 때만"></label>
+    <label>이름 <input name="name" placeholder="새 계정일 때만"></label>
+    <label>연락처 <input name="phone" inputmode="tel" placeholder="새 계정일 때만"></label>
+  </div>
+  <p class="hint" style="text-align:left">아이디가 없으면 예식장 관리자 계정을 새로 만들고, 있으면 그 계정을 이 예식장 관리자로 지정합니다. 대표(owner)는 다른 관리자를 지정·해제할 수 있습니다.</p>
+  <div class="msg" id="amsg"></div>
+  <div class="actions">
+    <button type="button" id="aCancel">닫기</button>
+    <button type="submit" class="primary" id="aSave">지정</button>
+  </div>
+</form></dialog>
+
+<script>
+const token = sessionStorage.getItem('token');
+if (!token) location.href = '/login';
+const me = JSON.parse(sessionStorage.getItem('account') || '{}');
+if (me.accountType !== 'super_admin') location.href = '/';
+document.getElementById('who').textContent = me.name || '';
+document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
+
+async function api(method, url, body) {
+  const r = await fetch(url, {method, headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+    body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { sessionStorage.clear(); location.href = '/login'; throw new Error('로그인 필요'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
+  return j;
+}
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+const won = n => n == null ? '' : n.toLocaleString('ko-KR') + '원';
+const TYPES = ['웨딩홀','호텔','하우스','컨벤션','야외','교회·성당','기타'];
+const ROLE = {owner: '대표', manager: '매니저'};
+let venues = [], editing = null, tab = 'venues';
+
+fetch('/api/public/version').then(r => r.json()).then(v => { if (v.build) $('build').textContent = '빌드 ' + v.build; else $('build').remove(); }).catch(() => $('build').remove());
+TYPES.forEach(t => { $('fType').append(opt(t, t)); $('frm').venueType.append(opt(t, t)); });
+
+// ── 필터·탭 ──
+for (const id of ['fType', 'fRegion', 'fAdmin']) $(id).addEventListener('change', render);
+for (const id of ['fName', 'fAdminName']) $(id).addEventListener('input', render);
+$('search').addEventListener('click', () => load());
+$('reset').addEventListener('click', () => { for (const id of ['fName', 'fType', 'fRegion', 'fAdmin', 'fAdminName']) $(id).value = ''; render(); });
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('add').textContent = tab === 'venues' ? '+ 예식장 등록' : '+ 관리자 지정';
+  render();
+}));
+$('add').addEventListener('click', () => tab === 'venues' ? openVenue() : openAdmin());
+
+function filtered() {
+  const q = $('fName').value.trim(), t = $('fType').value, rg = $('fRegion').value, ad = $('fAdmin').value, an = $('fAdminName').value.trim();
+  return venues.filter(v => (!q || [v.name, v.address, v.addressDetail, v.district, v.phone, v.managerName, v.managerPhone].join(' ').includes(q)) &&
+    (!t || v.venueType === t) && (!rg || v.region === rg) &&
+    (!ad || (ad === 'none' ? !v.admins.length : v.admins.length)) &&
+    (!an || v.admins.some(a => (a.loginId + ' ' + a.name).includes(an))));
+}
+function stat(label, value) { const c = el('div', 'stat'); c.append(el('div', 'stat-l', label), el('div', 'stat-v', value)); return c; }
+
+function adminChip(v, a) {
+  const c = el('span', 'chip admin-chip' + (a.isActive ? '' : ' muted'), (ROLE[a.role] || a.role) + ' · ' + a.loginId + (a.name ? ' (' + a.name + ')' : '') + (a.isActive ? '' : ' 비활성'));
+  const x = el('button', 'x', '×'); x.title = '관리자 해제';
+  x.addEventListener('click', async e => {
+    e.stopPropagation();
+    if (!confirm(v.name + '에서 ' + a.loginId + ' 관리자를 해제할까요? (계정은 남습니다)')) return;
+    try { await api('DELETE', '/api/admin/venues/' + v.venueId + '/admins/' + a.accountId); await load(); } catch (err) { alert(err.message); }
+  });
+  c.append(x); return c;
+}
+
+function venueCard(v) {
+  const c = el('div', 'wcard st-' + (v.admins.length ? '확정' : '준비중'));
+  const top = el('div', 'wc-top');
+  top.append(el('div', 'wc-title', v.name), el('div', 'wc-right', [v.venueType, [v.region, v.district].filter(Boolean).join(' ')].filter(Boolean).join(' · ')));
+  c.append(top, el('div', 'wc-sub', [v.address, v.phone && '☎ ' + v.phone, v.managerName && '담당 ' + v.managerName + (v.managerPhone ? ' ' + v.managerPhone : '')].filter(Boolean).join('   ') || ' '));
+  const chips = el('div', 'chips');
+  chips.append(el('span', 'chip', '홀 ' + v.hallCount), el('span', 'chip', '예식 ' + v.weddingCount));
+  if (v.mealType) chips.append(el('span', 'chip', v.mealType + (v.mealPrice != null ? ' ' + won(v.mealPrice) : '')));
+  if (v.maxCapacity != null) chips.append(el('span', 'chip', '최대 ' + v.maxCapacity.toLocaleString() + '명'));
+  if (!v.admins.length) chips.append(el('span', 'chip c-준비중', '관리자 없음'));
+  c.append(chips);
+  if (v.admins.length) { const a = el('div', 'chips admins'); v.admins.forEach(x => a.append(adminChip(v, x))); c.append(a); }
+  c.addEventListener('click', () => openVenue(v));
+  return c;
+}
+
+function render() {
+  const list = filtered();
+  const admins = new Set(venues.flatMap(v => v.admins.map(a => a.accountId)));
+  $('stats').replaceChildren(stat('예식장', list.length + '곳'), stat('관리자 없는 예식장', list.filter(v => !v.admins.length).length + '곳'),
+    stat('예식장 관리자', admins.size + '명'), stat('홀', list.reduce((s, v) => s + v.hallCount, 0) + '개'), stat('등록된 예식', list.reduce((s, v) => s + v.weddingCount, 0) + '건'));
+  $('count').textContent = venues.length === list.length ? '' : '전체 ' + venues.length + '곳 중 ' + list.length + '곳';
+  const box = $('groups'); box.replaceChildren();
+  if (!list.length) { box.append(el('div', 'empty', venues.length ? '조건에 맞는 예식장이 없습니다' : '등록된 예식장이 없습니다. [+ 예식장 등록]을 눌러 시작하세요.')); return; }
+
+  if (tab === 'venues') {
+    const groups = new Map();
+    for (const v of list) { const k = v.region || '지역 미정'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
+    for (const k of [...groups.keys()].sort((a, b) => a.localeCompare(b, 'ko'))) {
+      const g = groups.get(k), sec = el('section', 'group'), head = el('div', 'g-head'), body = el('div', 'g-body');
+      head.append(el('span', 'g-title', k), el('span', 'tag', g.length + '곳'));
+      g.forEach(v => body.append(venueCard(v)));
+      sec.append(head, body); box.append(sec);
+    }
+    return;
+  }
+  // 예식장 관리자 탭: 예식장별로 관리자 목록
+  for (const v of list) {
+    const sec = el('section', 'group'), head = el('div', 'g-head'), body = el('div', 'g-body');
+    head.append(el('span', 'g-title', v.name), el('span', 'tag', '관리자 ' + v.admins.length + '명'));
+    const addBtn = el('button', 'sm', '+ 관리자 지정'); addBtn.addEventListener('click', () => openAdmin(v.venueId));
+    head.append(el('span', 'sp'), addBtn);
+    if (!v.admins.length) body.append(el('div', 'muted small pad', '지정된 관리자가 없습니다'));
+    for (const a of v.admins) {
+      const c = el('div', 'wcard ' + (a.role === 'owner' ? 'st-확정' : 'st-완료'));
+      const top = el('div', 'wc-top'); top.append(el('div', 'wc-title', a.loginId + (a.name ? '  ' + a.name : '')), el('div', 'wc-right', ROLE[a.role] || a.role));
+      const chips = el('div', 'chips');
+      if (a.phone) chips.append(el('span', 'chip', a.phone));
+      chips.append(el('span', 'chip ' + (a.isActive ? 'c-완료' : 'c-취소'), a.isActive ? '사용 중' : '비활성'));
+      const rm = el('button', 'sm danger', '해제');
+      rm.addEventListener('click', async () => {
+        if (!confirm(v.name + '에서 ' + a.loginId + ' 관리자를 해제할까요? (계정은 남습니다)')) return;
+        try { await api('DELETE', '/api/admin/venues/' + v.venueId + '/admins/' + a.accountId); await load(); } catch (err) { alert(err.message); }
+      });
+      const row = el('div', 'wc-top'); row.append(chips, rm);
+      c.style.cursor = 'default'; c.append(top, row); body.append(c);
+    }
+    sec.append(head, body); box.append(sec);
+  }
+}
+
+async function load() {
+  try {
+    venues = await api('GET', '/api/admin/venues');
+    const rg = $('fRegion'), cur = rg.value; rg.replaceChildren(opt('', '전체'));
+    [...new Set(venues.map(v => v.region).filter(Boolean))].sort().forEach(r => rg.append(opt(r, r))); rg.value = cur;
+    $('loaded').textContent = '조회 ' + new Date().toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit', second: '2-digit'});
+    render();
+  } catch (e) { $('groups').replaceChildren(el('div', 'empty', e.message)); }
+}
+
+// ── 예식장 등록·수정 ──
+const frm = $('frm'), dlg = $('dlg');
+const FIELDS = ['name','venueType','mealType','region','district','address','addressDetail','phone','websiteUrl','managerName','managerPhone','mealPrice','rentalFee','minGuarantee','maxCapacity','parkingInfo','memo'];
+const NUMS = ['mealPrice','rentalFee','minGuarantee','maxCapacity'];
+function openVenue(v) {
+  editing = v || null; frm.reset(); $('fmsg').textContent = '';
+  $('dlgTitle').textContent = v ? '예식장 수정' : '예식장 등록';
+  $('del').style.display = v ? '' : 'none';
+  if (v) FIELDS.forEach(k => frm[k].value = v[k] ?? '');
+  dlg.showModal();
+}
+$('cancel').addEventListener('click', () => dlg.close());
+frm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(frm));
+  NUMS.forEach(k => body[k] = body[k] === '' ? null : Number(body[k]));
+  $('save').disabled = true;
+  try {
+    if (editing) await api('PUT', '/api/admin/venues/' + editing.venueId, body);
+    else await api('POST', '/api/admin/venues', body);
+    dlg.close(); await load();
+  } catch (err) { $('fmsg').textContent = err.message; }
+  finally { $('save').disabled = false; }
+});
+$('del').addEventListener('click', async () => {
+  if (!editing) return;
+  if (!confirm(editing.name + ' 예식장을 삭제할까요? 홀·시간대·관리자 지정도 함께 지워지고, 예식의 예식장 칸은 비워집니다.')) return;
+  try { await api('DELETE', '/api/admin/venues/' + editing.venueId); dlg.close(); await load(); }
+  catch (err) { $('fmsg').textContent = err.message; }
+});
+
+// ── 관리자 지정 ──
+const aFrm = $('aFrm'), aDlg = $('aDlg');
+function openAdmin(venueId) {
+  if (!venues.length) { alert('먼저 예식장을 등록하세요'); return; }
+  aFrm.reset(); $('amsg').textContent = '';
+  aFrm.venueId.replaceChildren(...venues.map(v => opt(v.venueId, v.name)));
+  if (venueId) aFrm.venueId.value = venueId;
+  aDlg.showModal();
+}
+$('aCancel').addEventListener('click', () => aDlg.close());
+aFrm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = Object.fromEntries(new FormData(aFrm));
+  $('aSave').disabled = true;
+  try {
+    const r = await api('POST', '/api/admin/venues/' + b.venueId + '/admins', b);
+    aDlg.close(); await load();
+    if (r.created) alert('새 예식장 관리자 계정 ' + b.loginId + ' 을(를) 만들고 지정했습니다');
+  } catch (err) { $('amsg').textContent = err.message; }
+  finally { $('aSave').disabled = false; }
+});
+
+load();
+</script>
+</body></html>

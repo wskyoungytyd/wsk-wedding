@@ -5,6 +5,7 @@
 <header class="top">
   <div class="top-l"><h1>웨딩 마스터 관리</h1><span class="tag" id="build"></span></div>
   <div class="top-r"><span class="muted small" id="loaded"></span>
+    <a class="btn" id="superLink" href="/admin" hidden>예식장 관리</a>
     <button class="avatar" id="meBtn" title="내 사진"><img id="meImg" alt=""><span id="meInit"></span></button>
     <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
 </header>
@@ -76,6 +77,7 @@ const token = sessionStorage.getItem('token');
 if (!token) location.href = '/login';
 const me = JSON.parse(sessionStorage.getItem('account') || '{}');
 document.getElementById('who').textContent = me.name || me.accountType || '';
+if (me.accountType === 'super_admin') document.getElementById('superLink').hidden = false;
 document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
 
 async function api(method, url, body) {

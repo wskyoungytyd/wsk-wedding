@@ -103,3 +103,12 @@ dialog h2{margin:0 0 14px;font-size:17px}
   .grid{grid-template-columns:1fr}.g-body{grid-template-columns:1fr}
   .f,.f input#fName,.f select{width:100%}.stat{min-width:calc(50% - 6px);flex:1}
 }
+
+/* 슈퍼 관리자 */
+a.btn{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--text);text-decoration:none;font-size:14px}
+a.btn:hover{background:#f3f4f6}
+.g-head .sp{flex:1}
+.chips.admins{margin-top:6px}
+.admin-chip{display:inline-flex;align-items:center;gap:4px;background:#e6edfb;color:var(--blue)}
+.admin-chip .x{border:none;background:none;padding:0 2px;color:inherit;font-size:14px;line-height:1;cursor:pointer}
+.pad{padding:8px 4px}
