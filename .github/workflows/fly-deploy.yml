@@ -38,7 +38,9 @@ jobs:
         if: env.DEPLOY == 'true'
       - name: fly deploy (${{ env.APP }})
         if: env.DEPLOY == 'true'
-        run: flyctl deploy --remote-only -a "$APP"
+        run: |
+          TAG="#${{ github.run_number }} · $(TZ=Asia/Seoul date '+%Y. %m. %d. %H:%M') KST"
+          flyctl deploy --remote-only -a "$APP" --build-arg BUILD_TAG="$TAG"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

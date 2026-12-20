@@ -2,18 +2,31 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>웨딩 마스터 관리</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-<header><h1>웨딩 마스터 관리</h1><div class="me"><button class="avatar" id="meBtn" title="내 사진"><img id="meImg" alt=""><span id="meInit"></span></button><span class="who" id="who"></span> <button id="logout">로그아웃</button></div></header>
+<header class="top">
+  <div class="top-l"><h1>웨딩 마스터 관리</h1><span class="tag" id="build"></span></div>
+  <div class="top-r"><span class="muted small" id="loaded"></span>
+    <button class="avatar" id="meBtn" title="내 사진"><img id="meImg" alt=""><span id="meInit"></span></button>
+    <span class="small" id="who"></span><button id="logout">로그아웃</button></div>
+</header>
 <main>
-  <div class="bar">
-    <input id="q" placeholder="신랑·신부·제목 검색">
-    <select id="fStatus"><option value="">전체 상태</option><option>준비중</option><option>확정</option><option>완료</option><option>취소</option></select>
-    <span style="flex:1"></span>
+  <div class="panel filters">
+    <div class="f"><label>예식일 기간</label>
+      <div class="row"><input type="date" id="fFrom"><span>~</span><input type="date" id="fTo">
+        <button class="sm" data-range="today">오늘</button><button class="sm" data-range="month">이번 달</button><button class="sm" data-range="3m">앞으로 3개월</button></div></div>
+    <div class="f"><label>신랑·신부 (이름·연락처)</label><input id="fName" placeholder="예: 홍길동, 010-1234"></div>
+    <div class="f"><label>예식장</label><select id="fVenue"></select></div>
+    <div class="f"><label>홀</label><select id="fHall"></select></div>
+    <div class="f"><label>상태</label><select id="fStatus"><option value="">전체</option><option>준비중</option><option>확정</option><option>완료</option><option>취소</option></select></div>
+    <div class="f btns"><button class="primary" id="search">조회</button><button id="reset">초기화</button></div>
+  </div>
+  <div class="tabs-row">
+    <nav class="tabs"><button class="on" data-tab="date">날짜별 예식</button><button data-tab="venue">예식장별 예식</button></nav>
     <button class="primary" id="add">+ 예식 등록</button>
   </div>
-  <table>
-    <thead><tr><th>예식일</th><th>시간</th><th>신랑 · 신부</th><th class="hide-m">예식장 / 홀</th><th class="hide-m">하객</th><th>상태</th></tr></thead>
-    <tbody id="list"></tbody>
-  </table>
+  <div class="stats" id="stats"></div>
+  <div class="legend"><span class="muted small" id="count"></span><span class="sp"></span>
+    <span class="lg c-확정">확정</span><span class="lg c-준비중">준비중</span><span class="lg c-완료">완료</span><span class="lg c-취소">취소</span></div>
+  <div id="groups"></div>
 </main>
 
 <dialog id="dlg"><form id="frm" method="dialog">
@@ -62,7 +75,7 @@
 const token = sessionStorage.getItem('token');
 if (!token) location.href = '/login';
 const me = JSON.parse(sessionStorage.getItem('account') || '{}');
-document.getElementById('who').textContent = (me.name || '') + ' (' + (me.accountType || '') + ')';
+document.getElementById('who').textContent = me.name || me.accountType || '';
 document.getElementById('logout').addEventListener('click', () => { sessionStorage.clear(); location.href = '/login'; });
 
 async function api(method, url, body) {
@@ -74,37 +87,115 @@ async function api(method, url, body) {
   return j;
 }
 
-let rows = [], venues = [], editing = null;
+let rows = [], venues = [], editing = null, tab = 'date';
 const $ = id => document.getElementById(id);
 const frm = $('frm'), dlg = $('dlg');
 const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const days = ['일','월','화','수','목','금','토'];
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fmtDate = s => { if (!s) return '날짜 미정'; const d = new Date(s + 'T00:00:00'); return s.replaceAll('-', '. ') + '. (' + days[d.getDay()] + ')'; };
+const won = n => n == null ? '' : n.toLocaleString('ko-KR') + '원';
+
+// ── 빌드 표시 ──
+fetch('/api/public/version').then(r => r.json()).then(v => { if (v.build) $('build').textContent = '빌드 ' + v.build; else $('build').remove(); }).catch(() => $('build').remove());
+
+// ── 필터 ──
+function setRange(kind) {
+  const t = new Date(); let a = t, b = t;
+  if (kind === 'month') { a = new Date(t.getFullYear(), t.getMonth(), 1); b = new Date(t.getFullYear(), t.getMonth() + 1, 0); }
+  if (kind === '3m') { b = new Date(t.getFullYear(), t.getMonth() + 3, t.getDate()); }
+  $('fFrom').value = ymd(a); $('fTo').value = ymd(b); render();
+}
+document.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => setRange(b.dataset.range)));
+function fillFilterVenues() {
+  const v = $('fVenue'); v.replaceChildren(opt('', '전체'));
+  venues.forEach(x => v.append(opt(x.venueId, x.name)));
+  fillFilterHalls();
+}
+function fillFilterHalls() {
+  const h = $('fHall'), v = venues.find(x => x.venueId === $('fVenue').value);
+  h.replaceChildren(opt('', '전체'));
+  (v ? v.halls : venues.flatMap(x => x.halls)).forEach(x => h.append(opt(x.hallId, x.name)));
+}
+$('fVenue').addEventListener('change', () => { fillFilterHalls(); render(); });
+for (const id of ['fFrom', 'fTo', 'fHall', 'fStatus']) $(id).addEventListener('change', render);
+$('fName').addEventListener('input', render);
+$('search').addEventListener('click', () => load());
+$('reset').addEventListener('click', () => {
+  for (const id of ['fFrom', 'fTo', 'fName', 'fVenue', 'fStatus']) $(id).value = '';
+  fillFilterHalls(); render();
+});
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); render();
+}));
+
+function filtered() {
+  const from = $('fFrom').value, to = $('fTo').value, q = $('fName').value.trim(),
+        v = $('fVenue').value, h = $('fHall').value, st = $('fStatus').value;
+  return rows.filter(w => (!from || (w.weddingDate && w.weddingDate >= from)) && (!to || (w.weddingDate && w.weddingDate <= to)) &&
+    (!q || [w.title, w.groomName, w.brideName, w.groomPhone, w.bridePhone].join(' ').includes(q)) &&
+    (!v || w.venueId === v) && (!h || w.hallId === h) && (!st || w.status === st));
+}
+
+function stat(label, value) { const c = el('div', 'stat'); c.append(el('div', 'stat-l', label), el('div', 'stat-v', value)); return c; }
+
+function card(w) {
+  const c = el('div', 'wcard st-' + w.status);
+  const top = el('div', 'wc-top');
+  const t = el('div', 'wc-title', (w.weddingTime ? w.weddingTime + '  ' : '') + ([w.groomName, w.brideName].filter(Boolean).join(' ♥ ') || w.title || '(이름 없음)'));
+  top.append(t, el('div', 'wc-right', tab === 'venue' ? fmtDate(w.weddingDate) : ([w.venueName, w.hallName].filter(Boolean).join(' · ') || '예식장 미정')));
+  const sub = el('div', 'wc-sub', [w.title && (w.groomName || w.brideName) ? w.title : '', w.groomPhone && '신랑 ' + w.groomPhone, w.bridePhone && '신부 ' + w.bridePhone].filter(Boolean).join('   ') || ' ');
+  const chips = el('div', 'chips');
+  chips.append(el('span', 'chip c-' + w.status, w.status));
+  if (tab === 'venue' && w.hallName) chips.append(el('span', 'chip', w.hallName));
+  if (w.expectedGuests != null) chips.append(el('span', 'chip', '하객 ' + w.expectedGuests.toLocaleString() + '명'));
+  if (w.budget != null) chips.append(el('span', 'chip', '예산 ' + won(w.budget)));
+  if (w.memo) chips.append(el('span', 'chip muted', w.memo.length > 30 ? w.memo.slice(0, 30) + '…' : w.memo));
+  c.append(top, sub, chips);
+  c.addEventListener('click', () => openForm(w));
+  return c;
+}
 
 function render() {
-  const q = $('q').value.trim(), st = $('fStatus').value, tb = $('list');
-  tb.replaceChildren();
-  const list = rows.filter(w => (!st || w.status === st) &&
-    (!q || [w.title, w.groomName, w.brideName].join(' ').includes(q)));
+  const list = filtered();
+  const n = s => list.filter(w => w.status === s).length;
+  const guests = list.reduce((a, w) => a + (w.expectedGuests || 0), 0);
+  $('stats').replaceChildren(stat('전체 예식', list.length + '건'), stat('확정', n('확정') + '건'), stat('준비중', n('준비중') + '건'),
+    stat('완료', n('완료') + '건'), stat('취소', n('취소') + '건'), stat('예상 하객 합계', guests.toLocaleString() + '명'));
+  $('count').textContent = rows.length === list.length ? '' : '전체 ' + rows.length + '건 중 ' + list.length + '건';
+
+  const box = $('groups'); box.replaceChildren();
   if (!list.length) {
-    const tr = tb.insertRow(), td = tr.insertCell(); td.colSpan = 6; td.className = 'empty';
-    td.textContent = rows.length ? '조건에 맞는 예식이 없습니다' : '등록된 예식이 없습니다. [+ 예식 등록]을 눌러 시작하세요.';
+    box.append(el('div', 'empty', rows.length ? '조건에 맞는 예식이 없습니다' : '등록된 예식이 없습니다. [+ 예식 등록]을 눌러 시작하세요.'));
     return;
   }
+  const groups = new Map();
   for (const w of list) {
-    const tr = tb.insertRow(); tr.className = 'row';
-    const cells = [w.weddingDate || '-', w.weddingTime || '-',
-      [w.groomName, w.brideName].filter(Boolean).join(' · ') || w.title,
-      [w.venueName, w.hallName].filter(Boolean).join(' / ') || '-',
-      w.expectedGuests ?? '-'];
-    cells.forEach((c, i) => { const td = tr.insertCell(); td.textContent = c; if (i >= 3) td.className = 'hide-m'; });
-    const b = document.createElement('span'); b.className = 'badge s-' + w.status; b.textContent = w.status;
-    tr.insertCell().append(b);
-    tr.addEventListener('click', () => openForm(w));
+    const k = tab === 'venue' ? (w.venueName || '예식장 미정') : (w.weddingDate || '');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(w);
+  }
+  const keys = [...groups.keys()].sort((a, b) => tab === 'venue' ? a.localeCompare(b, 'ko') : (a || '9999').localeCompare(b || '9999'));
+  for (const k of keys) {
+    const g = groups.get(k), sec = el('section', 'group'), head = el('div', 'g-head');
+    head.append(el('span', 'g-title', tab === 'venue' ? k : fmtDate(k)), el('span', 'tag', g.length + '건'));
+    const conf = g.filter(w => w.status === '확정').length;
+    if (conf) head.append(el('span', 'tag green', '확정 ' + conf));
+    const gs = g.reduce((a, w) => a + (w.expectedGuests || 0), 0);
+    if (gs) head.append(el('span', 'tag', '하객 ' + gs.toLocaleString() + '명'));
+    const body = el('div', 'g-body');
+    g.forEach(w => body.append(card(w)));
+    sec.append(head, body); box.append(sec);
   }
 }
 
 async function load() {
-  try { rows = await api('GET', '/api/weddings'); render(); }
-  catch (e) { $('list').innerHTML = ''; const td = $('list').insertRow().insertCell(); td.colSpan = 6; td.className = 'empty'; td.textContent = e.message; }
+  try {
+    rows = await api('GET', '/api/weddings');
+    $('loaded').textContent = '조회 ' + new Date().toLocaleTimeString('ko-KR', {hour: 'numeric', minute: '2-digit', second: '2-digit'});
+    render();
+  } catch (e) { $('groups').replaceChildren(el('div', 'empty', e.message)); }
 }
 
 // 저장된 값이 목록(사용 중인 것만)에 없으면 그대로 유지되도록 옵션을 추가 → 수정 저장 때 지워지지 않음
@@ -121,7 +212,6 @@ function fillHalls(sel) {
   h.replaceChildren(opt('', '(선택 안 함)'));
   (v?.halls || []).forEach(x => h.append(opt(x.hallId, x.name))); keep(h, sel, editing?.hallName || '이전 홀');
 }
-const days = ['일','월','화','수','목','금','토'];
 function fillSlots(sel) {
   const s = frm.timeSlotId, v = venues.find(x => x.venueId === frm.venueId.value);
   const h = v?.halls.find(x => x.hallId === frm.hallId.value);
@@ -151,8 +241,6 @@ function openForm(w) {
 
 $('add').addEventListener('click', () => openForm());
 $('cancel').addEventListener('click', () => dlg.close());
-$('q').addEventListener('input', render);
-$('fStatus').addEventListener('change', render);
 
 frm.addEventListener('submit', async e => {
   e.preventDefault();
@@ -222,6 +310,7 @@ api('GET', '/api/me').then(m => showPhoto(m.photoUrl)).catch(() => {});
 
 (async () => {
   try { venues = await api('GET', '/api/venues'); } catch (e) { venues = []; }
+  fillFilterVenues();
   load();
 })();
 </script>
