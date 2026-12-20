@@ -237,15 +237,15 @@ func (a *API) my(w http.ResponseWriter, r *http.Request, acc Account) {
 	case strings.HasPrefix(r.URL.Path, "/api/my/scenes/") && r.Method == "PUT":
 		id := strings.TrimPrefix(r.URL.Path, "/api/my/scenes/")
 		var in struct {
-			MusicTitle, MusicArtist, Memo string
-			IsSkipped                     bool
+			Memo      string
+			IsSkipped bool
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 			fail(w, 400, "잘못된 요청")
 			return
 		}
-		n, err := a.db.execAs(ctx, acc.ID, `update wedding_scenes set music_title=$1, music_artist=$2, memo=$3, is_skipped=$4
-			where wedding_scene_id = $5`, nz(in.MusicTitle), nz(in.MusicArtist), nz(in.Memo), in.IsSkipped, id)
+		n, err := a.db.execAs(ctx, acc.ID, `update wedding_scenes set memo=$1, is_skipped=$2
+			where wedding_scene_id = $3`, nz(in.Memo), in.IsSkipped, id)
 		if err != nil {
 			dbError(w, "장면 저장", err)
 		} else if n == 0 {

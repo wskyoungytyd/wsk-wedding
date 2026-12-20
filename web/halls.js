@@ -93,8 +93,6 @@ function HallManager(box, statsBox) {
       {name: 'maxMediaSeconds', label: '동영상 최대 길이(초)', type: 'number', min: 1, value: s?.maxMediaSeconds},
       {name: 'startOffsetMin', label: '시작(분, 예식 시작 기준)', type: 'number', value: s?.startOffsetMin},
       {name: 'durationMin', label: '길이(분)', type: 'number', min: 0, value: s?.durationMin},
-      {name: 'musicTitle', label: '곡 제목', value: s?.musicTitle},
-      {name: 'musicArtist', label: '가수·연주', value: s?.musicArtist},
       {name: 'performer', label: '진행·연출', value: s?.performer},
       {name: 'lighting', label: '조명', value: s?.lighting},
       {name: 'props', label: '소품', value: s?.props},
@@ -115,8 +113,7 @@ function HallManager(box, statsBox) {
     const c = el('div', 'wcard scene st-' + (s.sampleUrl ? '완료' : '준비중'));
     const top = el('div', 'wc-top');
     top.append(el('div', 'wc-title', s.seq + '. ' + s.name), el('div', 'wc-right', s.mediaType === 'video' ? '동영상' + (s.maxMediaSeconds ? ' ≤' + s.maxMediaSeconds + '초' : '') : '사진'));
-    c.append(top, el('div', 'wc-sub', [s.startOffsetMin != null && '+' + s.startOffsetMin + '분', s.durationMin != null && s.durationMin + '분간',
-      s.musicTitle && '♪ ' + s.musicTitle + (s.musicArtist ? ' - ' + s.musicArtist : ''), s.description].filter(Boolean).join('   ') || ' '));
+    c.append(top, el('div', 'wc-sub', [s.startOffsetMin != null && '+' + s.startOffsetMin + '분', s.durationMin != null && s.durationMin + '분간', s.description].filter(Boolean).join('   ') || ' '));
     const pv = mediaPreview(s.sampleUrl, s.mediaType); if (pv) c.append(pv);
     const row = el('div', 'chips');
     if (s.isOptional) row.append(el('span', 'chip', '선택'));

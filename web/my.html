@@ -132,17 +132,15 @@ function sceneCard(s) {
   c.append(chips, bar, msg);
   if (dev && devOn) c.append(devBlock(s));
 
-  // 곡·메모
-  const more = el('details', 'more'); more.append(el('summary', null, '곡·메모' + (s.musicTitle || s.memo ? ' ✓' : '')));
+  // 메모
+  const more = el('details', 'more'); more.append(el('summary', null, '메모' + (s.memo ? ' ✓' : '')));
   const g = el('div', 'grid');
-  const inp = (label, val, ph) => { const l = el('label', null, label + ' '); const i = el('input'); i.value = val || ''; if (ph) i.placeholder = ph; l.append(i); g.append(l); return i; };
-  const mt = inp('곡 제목', s.musicTitle), ma = inp('가수·연주', s.musicArtist);
   const ml = el('label', 'full', '메모 (예식장에 전할 말) '); const mm = el('textarea'); mm.rows = 2; mm.value = s.memo || ''; ml.append(mm); g.append(ml);
   const sk = el('label', 'check full'); const skc = el('input'); skc.type = 'checkbox'; skc.checked = s.isSkipped; sk.append(skc, ' 이 장면은 빼 주세요');
   if (s.isOptional) g.append(sk);
   const save = el('button', 'sm', '저장'); const sm = el('span', 'muted small');
   save.addEventListener('click', async () => {
-    try { await api('PUT', '/api/my/scenes/' + s.weddingSceneId, {musicTitle: mt.value, musicArtist: ma.value, memo: mm.value, isSkipped: s.isOptional && skc.checked}); sm.textContent = '저장했습니다'; }
+    try { await api('PUT', '/api/my/scenes/' + s.weddingSceneId, {memo: mm.value, isSkipped: s.isOptional && skc.checked}); sm.textContent = '저장했습니다'; }
     catch (e) { sm.textContent = e.message; }
   });
   const row = el('div', 'chips'); row.append(save, sm);
