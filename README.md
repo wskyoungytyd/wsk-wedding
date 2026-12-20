@@ -52,7 +52,7 @@ fly deploy
 확인: `https://wsk-wedding.fly.dev/readyz` → `{"db":"ok","files":"ok"}`
 
 ## 3. 자동 배포 (GitHub Actions)
-`main` 에 push 하면 `.github/workflows/fly-deploy.yml` 이 배포합니다. 처음 한 번 토큰 등록:
+`main` 에 push 하면 `.github/workflows/fly-deploy.yml` 이 배포합니다 (PR 에서는 빌드 확인만). `FLY_API_TOKEN` 이 없으면 배포는 건너뜁니다. 처음 한 번 토큰 등록:
 ```bash
 fly tokens create deploy -a wsk-wedding     # 출력된 값을 복사
 ```

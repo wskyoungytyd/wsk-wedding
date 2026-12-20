@@ -4,15 +4,19 @@ name: Fly 배포
 on:
   push:
     branches: [main]
+  pull_request: {}         # PR 에서는 빌드 확인만
   workflow_dispatch: {}
 
 concurrency:
-  group: fly-deploy
+  group: fly-deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      # FLY_API_TOKEN 을 아직 등록 안 했으면 빌드 확인만 하고 배포는 건너뜀
+      DEPLOY: ${{ github.event_name != 'pull_request' && secrets.FLY_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,13 +27,20 @@ jobs:
       - run: go vet ./... && go build ./...
         working-directory: server
 
+      - name: 배포 건너뜀 안내
+        if: env.DEPLOY != 'true' && github.event_name != 'pull_request'
+        run: echo "::notice::FLY_API_TOKEN 이 없어 배포를 건너뜁니다 (README 3단계)"
+
       - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.DEPLOY == 'true'
       - name: fly deploy
+        if: env.DEPLOY == 'true'
         run: flyctl deploy --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
       - name: 배포 후 접속 확인 (/healthz, /readyz)
+        if: env.DEPLOY == 'true'
         run: |
           for i in 1 2 3 4 5 6; do
             if curl -fsS -m 10 https://wsk-wedding.fly.dev/healthz; then echo; curl -sS -m 10 https://wsk-wedding.fly.dev/readyz; echo; exit 0; fi
@@ -38,7 +49,7 @@ jobs:
           echo "healthz 응답 없음"; exit 1
 
       - name: 실패 시 원인 확인
-        if: failure()
+        if: failure() && env.DEPLOY == 'true'
         run: |
           flyctl secrets list -a wsk-wedding || true
           flyctl status -a wsk-wedding || true
