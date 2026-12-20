@@ -14,7 +14,7 @@ create or replace function public.list_unassigned_couples()
 returns table (account_id uuid, login_id text, name text, phone text, couple_role text, created_at timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if not (public.is_super_admin() or exists (select 1 from public.venue_admins where account_id = (select auth.uid()))) then
+  if not (public.is_super_admin() or exists (select 1 from public.venue_admins va where va.account_id = (select auth.uid()))) then
     raise exception '예식장 관리자만 볼 수 있습니다';
   end if;
   return query
